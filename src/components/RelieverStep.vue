@@ -102,6 +102,14 @@ function setPiece(key, name) {
   open.value = null;
 }
 
+/** Calendar-page pieces of a YYYY-MM-DD date, with "Today" / "Tomorrow" when it applies. */
+const dp = (iso) => {
+  if (!iso) return { mon: '---', day: '--', rel: '' };
+  const [y, m, dd] = iso.split('-').map(Number);
+  const t = new Date();
+  const diff = Math.round((new Date(y, m - 1, dd) - new Date(t.getFullYear(), t.getMonth(), t.getDate())) / 864e5);
+  return { mon: new Date(y, m - 1, dd).toLocaleDateString('en-US', { month: 'short' }), day: dd, rel: diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : '' };
+};
 const hours = (p) => Math.round(((p.end - p.start) / 60) * 10) / 10;
 const hourLabel = (m) => { const h = Math.floor(m / 60) % 24; return use24.value ? String(h).padStart(2, '0') : `${h % 12 || 12}${h >= 12 ? 'p' : 'a'}`; };
 const hasTeam = (name) => !!state.model.sas.find((s) => s.name === name)?.team;
@@ -152,14 +160,19 @@ const days = computed(() => DAYS.filter((d) => state.days.includes(d)).map((day)
     </p>
 
     <div v-for="d in days" :key="d.day" class="daybox">
-      <div class="row between wrap">
-        <h3>{{ DAY_NAMES[d.day] }}</h3>
-        <label class="inline">
-          <Icon name="calendar" :size="16" />
-          <input type="date" :value="d.date" @change="changeDate(d.day, $event.target.value)" />
+      <div class="row between wrap dayhead">
+        <div>
+          <h3>{{ DAY_NAMES[d.day] }}</h3>
+          <div v-if="d.date" class="muted small dayfull">{{ formatDate(d.date) }}</div>
+        </div>
+        <label class="datebadge" :class="{ today: dp(d.date).rel === 'Today' }" :title="`Change the date for ${DAY_NAMES[d.day]}`">
+          <span class="db-mon">{{ dp(d.date).mon }}</span>
+          <span class="db-day">{{ dp(d.date).day }}</span>
+          <span class="db-hint"><Icon name="calendar" :size="11" /> {{ dp(d.date).rel || 'Change' }}</span>
+          <input type="date" class="db-input" :value="d.date" :aria-label="`Date for ${DAY_NAMES[d.day]}`"
+            @change="changeDate(d.day, $event.target.value)" @click="$event.target.showPicker?.()" />
         </label>
       </div>
-      <div v-if="d.date" class="muted small">{{ formatDate(d.date) }}</div>
       <p v-if="closedDays.includes(d.day)" class="muted small">No laboratory is open during your duty on this day, so no reliever is needed.</p>
 
       <template v-for="L in d.labs" :key="L.lab">
