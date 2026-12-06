@@ -88,7 +88,7 @@ async function submit() {
         </p>
 
         <p v-if="!configured" class="notice err mb-4">
-          <Icon name="alert" :size="16" /> The database is not connected yet. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to .env.
+          <Icon name="alert" :size="16" /> The database is not connected. Check VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your .env (or your host's environment settings): the value only, without the name and "=".
         </p>
 
         <div class="grid gap-4">

@@ -1,8 +1,8 @@
-import { supabase } from './supabase.js';
+import { supabase, envValue } from './supabase.js';
 import { normalizeModel, normalizeLabs } from './schedule.js';
 
 // All AI calls go through the "ai" Supabase Edge Function so no API key ever reaches the browser.
-const FUNCTION_NAME = import.meta.env.VITE_AI_FUNCTION || 'ai'; // set VITE_AI_FUNCTION if the function was deployed under another name
+const FUNCTION_NAME = envValue(import.meta.env.VITE_AI_FUNCTION, 'VITE_AI_FUNCTION') || 'ai'; // set VITE_AI_FUNCTION if the function was deployed under another name
 async function invoke(body) {
   const { data, error } = await supabase.functions.invoke(FUNCTION_NAME, { body });
   if (error) {
