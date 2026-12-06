@@ -7,7 +7,7 @@ import { state, toggleLandingDark } from '../store.js';
 const BASE = import.meta.env.BASE_URL;
 
 const STEPS = [
-  ['Log in', 'Use the Student ID and password the admin gave you.'],
+  ['Log in', 'Use the username and password the admin gave you.'],
   ['Request', 'Choose the student, the day and the hours.'],
   ['Review', 'See who covers each stretch. Change anyone, or ask for another suggestion.'],
   ['Send', 'Copy the message and paste it in Messenger.'],

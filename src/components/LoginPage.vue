@@ -10,8 +10,8 @@ import { state, enter, toggleLandingDark } from '../store.js';
 
 const BASE = import.meta.env.BASE_URL;
 
-const identifier = ref(''); // Student ID or name
-const studentId = ref('');
+const identifier = ref(''); // username or name
+const username = ref('');
 const saName = ref('');
 const password = ref('');
 const adminCode = ref('');
@@ -31,7 +31,7 @@ async function submit() {
   busy.value = true;
   try {
     const profile = setup.value
-      ? await setupAdmin(studentId.value, saName.value, password.value, adminCode.value)
+      ? await setupAdmin(username.value, saName.value, password.value, adminCode.value)
       : await login(identifier.value, password.value);
     enter(profile);
   } catch (e) {
@@ -111,11 +111,11 @@ const ROOMS = [['2309', 86], ['1106', 64], ['5501', 100]];
 
           <div class="lg-fields">
             <div v-if="!setup" class="lg-field" :class="{ bad: error }">
-              <input id="lg-id" v-model="identifier" type="text" placeholder=" " autocomplete="username" enterkeyhint="next" />
-              <label for="lg-id">Student ID or name</label>
+              <input id="lg-id" v-model="identifier" type="text" placeholder=" " autocomplete="username" autocapitalize="off" enterkeyhint="next" />
+              <label for="lg-id">Username or name</label>
             </div>
             <template v-else>
-              <div class="lg-field"><input id="lg-sid" v-model="studentId" type="text" placeholder=" " autocomplete="off" enterkeyhint="next" /><label for="lg-sid">Student ID</label></div>
+              <div class="lg-field"><input id="lg-sid" v-model="username" type="text" placeholder=" " autocomplete="username" autocapitalize="off" enterkeyhint="next" /><label for="lg-sid">Username</label></div>
               <div class="lg-field"><input id="lg-name" v-model="saName" type="text" placeholder=" " autocomplete="name" enterkeyhint="next" /><label for="lg-name">Full name</label></div>
               <div class="lg-field"><input id="lg-code" v-model="adminCode" type="password" placeholder=" " autocomplete="off" enterkeyhint="next" /><label for="lg-code">Admin setup code</label></div>
             </template>

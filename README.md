@@ -6,13 +6,13 @@ Stack: Vue 3 + Vite + Tailwind CSS (static site) and **Supabase** (database, log
 
 ## 1. Set up Supabase (free)
 1. Create a project at https://supabase.com.
-2. **SQL editor**: paste and run `supabase/migrations/001_init.sql`, then `002_labs.sql` (laboratory schedule), then `003_hardening.sql` (security, clear sign-up errors, password reset), then `004_open_signup.sql`, then `005_user_lab_scan.sql`, then **`006_roles_tries_accounts.sql`** (roles, tries and admin-only account creation). Run all six in order; each is safe to run twice. **Run 006 before you publish the new version of the site.** Keep "Allow new users to sign up" switched **on** in Supabase: the database itself refuses every sign-up that does not carry an invite from the admin.
+2. **SQL editor**: paste and run `supabase/migrations/001_init.sql`, then `002_labs.sql` (laboratory schedule), then `003_hardening.sql` (security, clear sign-up errors, password reset), then `004_open_signup.sql`, then `005_user_lab_scan.sql`, then `006_roles_tries_accounts.sql` (roles, tries and admin-only account creation), then **`007_usernames.sql`** (usernames instead of student numbers). Run all seven in order; each is safe to run twice. **Run 006 before you publish the new version of the site.** Keep "Allow new users to sign up" switched **on** in Supabase: the database itself refuses every sign-up that does not carry an invite from the admin.
    **Before you publish the site**, set the admin setup code so a stranger cannot become the admin:
    ```sql
    insert into public.app_config (id, admin_code) values (1, 'choose-a-long-secret')
    on conflict (id) do update set admin_code = excluded.admin_code;
    ```
-3. **Authentication > Providers > Email**: turn **off** "Confirm email" (accounts use a private generated e-mail, people log in with Student ID or S.A name).
+3. **Authentication > Providers > Email**: turn **off** "Confirm email" (accounts use a private generated e-mail, people log in with their username or name).
 4. **Project Settings > API**: copy the *Project URL* and the *anon public key* into `.env`:
    ```
    VITE_SUPABASE_URL=https://xxxx.supabase.co
@@ -48,7 +48,7 @@ Tip: if the project lives in a OneDrive/Dropbox folder, exclude `node_modules` f
   | Supervisor | Unlimited requests and can import the schedules. Cannot create accounts or add tries |
   | Student assistant | Request only. Starts with **3 tries**; one try is spent each time they press **Find relievers** (Try another, Can't make it and Change are free) |
 - **Tries:** counted in the database, so a student cannot reset them in the browser. When they run out, the Request page says so and the admin adds more in Settings > Accounts. Each extra try costs **₱5**: the admin collects it and then adds the tries (every top-up is recorded in the `try_topups` table with the pesos). Existing student accounts start with 3 tries when you run 006.
-- **Settings:** everyone has Appearance and Account (change your name, change your password). Only the admin also has **Accounts**: create an account (Student ID, full name, temporary password, role), see everybody with their tries, add tries, and help someone who forgot their password. Names are saved with the spelling of the schedule when they match it.
+- **Settings:** everyone has Appearance and Account (change your name, change your password). Only the admin also has **Accounts**: create an account (username, full name, temporary password, role), see everybody with their tries, add tries, and help someone who forgot their password. Names are saved with the spelling of the schedule when they match it.
 - **Admin, once:** import the S.A schedule (ITO DEPARTMENT sheet: yellow = duty, blue = class, white = not working; each block's room number and its pair of names are read) and press **Save to database**. Then choose the **room assignment Excel file** (the one with a `ROOM | TIME | MON | TUES ...` table per room): Finding Memo reads when each room has a class, shows how many rooms and class times it found, and warns about rooms of the S.A schedule that the file does not contain. Press **Save room schedule**. No AI is needed for this.
 - **Who sees what:** students see only **Request**. The admin also sees **Import**. On a computer the menu is a sidebar that can shrink to icons; on a phone it is a slim top bar (admins also get a Request / Import tab bar). Signing out and resetting settings ask first, in a popup.
 - **Finding a reliever** (two steps):
@@ -78,7 +78,8 @@ Tip: if the project lives in a OneDrive/Dropbox folder, exclude `node_modules` f
 - **Keep `supabase/.env` out of synced/shared folders** and never commit it. It only needs `GEMINI_API_KEY`; remove `SUPABASE_SECRET_KEY` from it (nothing uses it) and rotate any key that was ever shared. Optional: set the `GEMINI_MODEL` secret (default `gemini-2.5-flash`) if Google renames or retires the model.
 - **Forgot password?** The admin opens Settings > "Help a student who forgot their password" and sets a temporary password. Students can change their own password in Settings.
 - Default look: the Halloween animated background with sound effects on (browsers only play sound after the first click). Both can be changed in Settings > Appearance.
-- Sign-in does not reveal whether a Student ID or name exists. Creating an account (admin only) says when an ID or name is already taken.
+- Sign-in does not reveal whether a username or name exists. Creating an account (admin only) says when a username or name is already taken.
+- **Usernames, not student numbers:** a student number is confidential, so people sign in with a username the admin (or they) choose: 3-20 letters, numbers, dots, underscores or dashes, unique ignoring upper/lower case. A supervisor needs only a username (it is also their display name). Accounts created before this update keep their old sign-in until the person (Settings > Account > Change your username) or the admin (Settings > Accounts > Change username) replaces it.
 - Account creation is enforced in the database: the admin's request creates a one-time invite (valid 10 minutes), and the sign-up trigger only accepts a new account that carries it. The role comes from the invite, never from what the browser sends.
 - A Content-Security-Policy is added to the production build. Dependencies: `npm audit` reports 0 vulnerabilities (SheetJS is installed from cdn.sheetjs.com, the patched source).
 

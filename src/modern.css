@@ -230,3 +230,7 @@ button.primary.is-copied { background: var(--ok); animation: pop .4s var(--ease)
 .fr-change > span { flex: none; }
 .fr-change .cb { min-width: 0; }
 .fr-change .cb-input { min-height: 42px; }
+
+.edit-user { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.edit-user input { flex: 1 1 10rem; min-height: 42px; padding: .4rem .8rem; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.edit-user .notice { flex: 1 1 100%; margin: 0; }

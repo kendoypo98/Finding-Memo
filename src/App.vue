@@ -73,7 +73,7 @@ function toggleDark() { state.prefs.mode = isDark.value ? 'light' : 'dark'; }
 
 async function confirmLogout() {
   const ok = await ask({
-    title: 'Sign out?', text: 'You will need your Student ID and password to get back in.',
+    title: 'Sign out?', text: 'You will need your username and password to get back in.',
     okLabel: 'Yes, sign out', cancelLabel: 'Stay signed in', icon: 'question',
   });
   if (ok) logout();
