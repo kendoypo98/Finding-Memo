@@ -2,6 +2,7 @@
 // Step 2: who covers which stretch, and the message to send.
 import { ref, computed, watch } from 'vue';
 import Icon from './Icon.vue';
+import Combobox from './Combobox.vue';
 import { DAY_NAMES, fmtRange, fmtTime, niceName } from '../lib/schedule.js';
 import { buildMessage, formatDate } from '../lib/message.js';
 import { state, tryAnother, cantMake, chooseFor, resetFlow } from '../store.js';
@@ -98,13 +99,11 @@ const anyAssigned = computed(() => segs.value.some((s) => s.name));
             <div class="fr-name">{{ niceName(s.name) }}</div>
             <div class="fr-why">Free, no class, and their partner is also free, so they can leave their room.</div>
             <div class="fr-row">
-              <label v-if="s.options.length" class="fr-change">
+              <div v-if="s.options.length" class="fr-change">
                 <span>Change</span>
-                <select :key="s.name" :value="''" aria-label="Choose someone else for this time" @change="chooseFor(i, $event.target.value)">
-                  <option value="" disabled selected>Someone else…</option>
-                  <option v-for="o in s.options" :key="o" :value="o">{{ niceName(o) }}</option>
-                </select>
-              </label>
+                <Combobox :key="s.name" :options="s.options.map((o) => ({ value: o, label: niceName(o) }))" :searchable="s.options.length > 6"
+                  placeholder="Someone else…" aria-label="Choose someone else for this time" @select="(o) => chooseFor(i, o.value)" />
+              </div>
               <button type="button" class="ghost" @click="cantMake(s.name)"><Icon name="x" :size="14" /> Can't make it</button>
             </div>
           </template>

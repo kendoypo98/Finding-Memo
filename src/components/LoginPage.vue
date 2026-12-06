@@ -1,26 +1,30 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+// Log in. Nobody can sign up on their own: the admin creates every account. Only while no account exists at all does
+// this page offer a one-time setup form, and that first account becomes the admin.
+import { ref, computed, nextTick, onMounted } from 'vue';
 import Icon from './Icon.vue';
-import FloatField from './FloatField.vue';
+import Cursor from './Cursor.vue';
 import { login, setupAdmin, needsSetup } from '../lib/auth.js';
 import { configured } from '../lib/supabase.js';
-import { state, enter } from '../store.js';
+import { state, enter, toggleLandingDark } from '../store.js';
 
 const BASE = import.meta.env.BASE_URL;
 
-const identifier = ref(''); // login: Student ID or S.A name
+const identifier = ref(''); // Student ID or name
 const studentId = ref('');
 const saName = ref('');
 const password = ref('');
 const adminCode = ref('');
-// Nobody can sign up on their own: the admin creates every account. Only while no account exists at all,
-// this page offers a one-time setup form, and that first account becomes the admin.
 const firstAccount = ref(false);
 const setup = computed(() => firstAccount.value);
 onMounted(async () => { if (configured) firstAccount.value = await needsSetup(); });
+
 const showPw = ref(false);
+const forgot = ref(false);
 const error = ref('');
 const busy = ref(false);
+const shake = ref(false);
+const cursorOn = ref(false);
 
 async function submit() {
   error.value = '';
@@ -32,109 +36,124 @@ async function submit() {
     enter(profile);
   } catch (e) {
     error.value = e.message;
+    shake.value = false;
+    await nextTick();
+    shake.value = true; // the form shakes once so a wrong password is felt, not only read
   } finally {
     busy.value = false;
   }
 }
+
+// the sample dashboard in the phone: [day, covered %, needed %] for Mon-Sat, and a few rooms
+const DAYS = [['M', 62, 100], ['T', 48, 78], ['W', 80, 100], ['T', 38, 66], ['F', 70, 92], ['S', 30, 54]];
+const ROOMS = [['2309', 86], ['1106', 64], ['5501', 100]];
 </script>
 
 <template>
-  <!-- the gradient fills the whole phone screen; on desktop the right half becomes a white form panel -->
-  <div
-    class="relative isolate flex min-h-dvh flex-col overflow-hidden lg:grid lg:grid-cols-[1.05fr_1fr]"
-    style="background: linear-gradient(165deg, color-mix(in srgb, var(--accent) 92%, #000) 0%, color-mix(in srgb, var(--accent) 60%, #0b1220) 100%)"
-  >
-    <div class="pointer-events-none absolute -right-20 -top-24 -z-10 size-72 rounded-full bg-white/15 blur-3xl" />
-    <div class="pointer-events-none absolute -bottom-32 -left-24 -z-10 size-80 rounded-full bg-cyan-300/20 blur-3xl" />
+  <div class="lg" :class="{ 'use-cursor': cursorOn }">
+    <Cursor @active="cursorOn = $event" />
 
-    <aside
-      class="relative flex flex-col gap-6 px-6 pb-6 pt-[max(1.25rem,env(safe-area-inset-top))] text-white lg:justify-between lg:px-12 lg:py-10"
-    >
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-2.5">
-          <img :src="`${BASE}favicon.svg`" alt="" width="36" height="36" class="rounded-lg" />
-          <span class="text-xl font-extrabold tracking-tight">Finding Memo</span>
+    <div class="lg-frame">
+      <!-- left: the art -->
+      <section class="lg-art" aria-hidden="true">
+        <div class="lg-glow g1" /><div class="lg-glow g2" />
+        <p class="lg-tag">Student Assistant reliever system. Find who is free, in minutes.</p>
+
+        <div class="lg-hero">
+          <i class="lg-ring r1" /><i class="lg-ring r2" /><i class="lg-ring r3" />
+          <h2 class="lg-head"><span><em>Find your</em></span><span><em>reliever</em></span></h2>
         </div>
-        <button
-          class="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-1.5 text-sm font-medium text-white shadow-none hover:bg-white/20"
-          @click="state.view = 'landing'"
-        >
-          <Icon name="left" :size="14" /> Home
-        </button>
-      </div>
 
-      <div>
-        <p class="text-[1.65rem] font-extrabold leading-[1.15] tracking-tight sm:text-3xl lg:text-5xl">
-          Kapag may kailangan ka, <span class="opacity-75">mag pareliever ka.</span>
-        </p>
-        <ul class="mt-6 hidden gap-3 text-[0.95rem] opacity-95 lg:grid">
-          <li class="flex items-center gap-2.5"><Icon name="check" :size="16" /> Finds who is on duty and out of class</li>
-          <li class="flex items-center gap-2.5"><Icon name="check" :size="16" /> Replaces a reliever on leave automatically</li>
-          <li class="flex items-center gap-2.5"><Icon name="check" :size="16" /> Messenger-ready message, one click to copy</li>
-        </ul>
-      </div>
-      <small class="hidden opacity-70 lg:block">Student Assistant reliever system</small>
-    </aside>
+        <div class="lg-phone-wrap">
+          <div class="lg-phone">
+            <i class="lgp-notch" />
+            <div class="lgp-screen">
+              <p class="lgp-week">Sample week</p>
+              <p class="lgp-big">Coverage</p>
+              <div class="lgp-chart">
+                <div v-for="(d, i) in DAYS" :key="i" class="lgp-col" :style="{ '--i': i }">
+                  <span class="lgp-bar" :style="{ '--need': d[2] }"><i :style="{ '--got': Math.round(d[1] / d[2] * 100) + '%' }" /></span>
+                  <small>{{ d[0] }}</small>
+                </div>
+              </div>
+              <p class="lgp-cat">Rooms</p>
+              <div class="lgp-tiles">
+                <div v-for="(r, i) in ROOMS" :key="r[0]" class="lgp-tile" :style="{ '--i': i, '--p': r[1] + '%' }">
+                  <b>{{ r[0] }}</b><span><i /></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
 
-    <!-- form: a floating card centred in the rest of the screen on phones -->
-    <main class="relative z-10 flex flex-1 flex-col items-center justify-center gap-5 px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-2 lg:bg-[var(--surface)] lg:px-10 lg:pt-0">
-      <form
-        class="w-full max-w-[26rem] rounded-[1.75rem] border border-white/20 bg-[var(--surface)] p-6 shadow-2xl shadow-black/30 sm:p-8 lg:border-0 lg:p-0 lg:shadow-none"
-        @submit.prevent="submit"
-      >
-        <h2 class="text-2xl font-bold tracking-tight">{{ setup ? 'Set up Finding Memo' : 'Welcome back' }}</h2>
-        <p class="mb-5 mt-1 text-[var(--muted)]">
-          {{ setup ? 'No account exists yet. This first account becomes the admin.' : 'Log in to find your reliever.' }}
-        </p>
+      <!-- right: the form -->
+      <section class="lg-panel">
+        <header class="lg-top">
+          <a class="lg-brand" href="#" aria-label="Finding Memo" @click.prevent="state.view = 'landing'">
+            <img :src="`${BASE}favicon.svg`" alt="" width="34" height="34" />
+            <span class="wordmark">Finding <span>Memo</span></span>
+          </a>
+          <div class="lg-tools">
+            <button class="lg-ghost" type="button" @click="state.view = 'landing'"><Icon name="left" :size="16" /> Home</button>
+            <button class="lg-mode" type="button" :aria-label="state.darkPre ? 'Switch to light mode' : 'Switch to dark mode'" @click="toggleLandingDark">
+              <Icon :name="state.darkPre ? 'sun' : 'moon'" :size="18" />
+            </button>
+          </div>
+        </header>
 
-        <p v-if="!configured" class="notice err mb-4">
-          <Icon name="alert" :size="16" /> The database is not connected. Check VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your .env (or your host's environment settings): the value only, without the name and "=".
-        </p>
+        <form class="lg-form" :class="{ shake }" novalidate @submit.prevent="submit" @animationend.self="shake = false">
+          <h1 class="lg-title">{{ setup ? 'Set up' : 'Sign in' }}</h1>
+          <p v-if="setup" class="lg-note">No account exists yet. This first account becomes the admin.</p>
+          <p v-if="!configured" class="lg-err" role="alert">
+            <Icon name="alert" :size="16" /> The database is not connected. Check VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your .env (or your host's environment settings): the value only, without the name and "=".
+          </p>
 
-        <div class="grid gap-4">
-          <FloatField v-if="!setup" v-model="identifier" label="Student ID or S.A name" icon="user"
-            placeholder="e.g. 2024-00123 or Juan Dela Cruz" autocomplete="username" enterkeyhint="next" :error="!!error" />
+          <div class="lg-fields">
+            <div v-if="!setup" class="lg-field" :class="{ bad: error }">
+              <input id="lg-id" v-model="identifier" type="text" placeholder=" " autocomplete="username" enterkeyhint="next" />
+              <label for="lg-id">Student ID or name</label>
+            </div>
+            <template v-else>
+              <div class="lg-field"><input id="lg-sid" v-model="studentId" type="text" placeholder=" " autocomplete="off" enterkeyhint="next" /><label for="lg-sid">Student ID</label></div>
+              <div class="lg-field"><input id="lg-name" v-model="saName" type="text" placeholder=" " autocomplete="name" enterkeyhint="next" /><label for="lg-name">Full name</label></div>
+              <div class="lg-field"><input id="lg-code" v-model="adminCode" type="password" placeholder=" " autocomplete="off" enterkeyhint="next" /><label for="lg-code">Admin setup code</label></div>
+            </template>
 
-          <template v-else>
-            <FloatField v-model="studentId" label="Student ID" icon="user" placeholder="e.g. 2024-00123"
-              enterkeyhint="next" />
-            <FloatField v-model="saName" label="S.A name" icon="users" placeholder="e.g. Juan Dela Cruz"
-              autocomplete="name" enterkeyhint="next" hint="Type it as written in the schedule so your duty days are found." />
-            <FloatField v-model="adminCode" label="Admin setup code" icon="lock" type="password"
-              autocomplete="off" enterkeyhint="next" hint="Use the setup code from your database setup. Leave it empty if you did not set one." />
+            <div class="lg-field has-end" :class="{ bad: error && !setup }">
+              <input id="lg-pw" v-model="password" :type="showPw ? 'text' : 'password'" placeholder=" "
+                :autocomplete="setup ? 'new-password' : 'current-password'" enterkeyhint="go" />
+              <label for="lg-pw">Password</label>
+              <button type="button" class="lg-eye" :aria-label="showPw ? 'Hide password' : 'Show password'" @click="showPw = !showPw">
+                <Icon :name="showPw ? 'eyeoff' : 'eye'" :size="19" />
+              </button>
+            </div>
+          </div>
+
+          <p v-if="error" class="lg-err" role="alert"><Icon name="alert" :size="16" /> {{ error }}</p>
+
+          <template v-if="!setup">
+            <button type="button" class="lg-forgot" :aria-expanded="forgot" @click="forgot = !forgot">Forgot password?</button>
+            <Transition name="lg-fold">
+              <p v-if="forgot" class="lg-help">Ask your admin to reset it. They can set it back to the temporary password, and you can change it in Settings after you sign in.</p>
+            </Transition>
           </template>
 
-          <FloatField v-model="password" label="Password" icon="lock" :type="showPw ? 'text' : 'password'"
-            :placeholder="setup ? 'At least 8 characters' : 'Your password'"
-            :autocomplete="setup ? 'new-password' : 'current-password'" :minlength="setup ? 8 : undefined"
-            enterkeyhint="go" :error="!!error && !setup">
-            <template #end>
-              <button type="button" class="icon-btn !p-1.5" :aria-label="showPw ? 'Hide password' : 'Show password'" @click="showPw = !showPw">
-                <Icon :name="showPw ? 'eyeoff' : 'eye'" :size="18" />
-              </button>
-            </template>
-          </FloatField>
-        </div>
-        <p v-if="error" class="notice err mt-4" role="alert"><Icon name="alert" :size="16" /> {{ error }}</p>
+          <button class="lg-submit" :disabled="busy || !configured">
+            <svg v-if="busy" class="lg-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="3" opacity=".25" />
+              <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
+            </svg>
+            <Icon v-else name="logout" :size="19" class="lg-in" />
+            <span>{{ busy ? 'Please wait' : setup ? 'Create the admin account' : 'Sign in' }}</span>
+          </button>
+        </form>
 
-        <button
-          class="primary group mt-6 h-12 w-full rounded-xl text-base transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg"
-          :disabled="busy || !configured"
-        >
-          <svg v-if="busy" class="size-5 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="3" opacity=".25" />
-            <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
-          </svg>
-          {{ busy ? 'Please wait' : setup ? 'Create the admin account' : 'Log in' }}
-          <Icon v-if="!busy" name="right" :size="18" class="transition-transform duration-300 group-hover:translate-x-1" />
-        </button>
-
-        <p v-if="!setup" class="mt-4 text-center text-sm text-[var(--muted)]">
-          No account yet? Ask the admin to create one for you.
-        </p>
-        <p v-if="!setup" class="mt-1 text-center text-xs text-[var(--muted)]">Forgot your password? Ask the admin to reset it for you.</p>
-      </form>
-      <p class="text-center text-xs text-white/75 lg:hidden">Student Assistant reliever system &middot; your data stays private</p>
-    </main>
+        <footer class="lg-foot">
+          <span>&copy; {{ new Date().getFullYear() }} Finding Memo</span>
+          <span>{{ setup ? 'First-time setup' : 'No account yet? Ask your admin.' }}</span>
+        </footer>
+      </section>
+    </div>
   </div>
 </template>

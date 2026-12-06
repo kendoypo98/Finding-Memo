@@ -2,6 +2,9 @@ import { supabase, isolatedClient } from './supabase.js';
 
 const BAD_LOGIN = 'Wrong Student ID / S.A name or password.';
 
+/** The temporary password every new or reset account starts with. People are asked to change it in Settings. */
+export const DEFAULT_PASSWORD = 'ncst12345@';
+
 export const ROLES = { admin: 'Admin', supervisor: 'Supervisor', sa: 'Student assistant' };
 
 /** Current account {id, name, studentId, role, tries} or null. tries is the number of tries left; null = unlimited. */
@@ -84,8 +87,8 @@ export async function changePassword(password) {
 }
 
 /** Admin sets a temporary password for a student who is locked out. */
-export async function resetPasswordFor(target, password) {
-  const { error } = await supabase.rpc('admin_reset_password', { target: target.trim(), new_password: password });
+export async function resetPasswordFor(target) {
+  const { error } = await supabase.rpc('admin_reset_password', { target: target.trim(), new_password: DEFAULT_PASSWORD });
   if (error) throw new Error(error.message);
 }
 
@@ -96,12 +99,12 @@ export async function resetPasswordFor(target, password) {
  * Admin creates an account. The database hands out a one-time invite (admin only) and only accepts a new account
  * that carries it, so nobody else can sign up even by calling the API directly.
  */
-export async function createAccount({ studentId, name, role, password }) {
+export async function createAccount({ studentId, name, role }) {
+  const password = DEFAULT_PASSWORD;
   const sid = studentId.trim();
   const nm = name.trim().replace(/\s+/g, ' ');
   if (!/^[A-Za-z0-9-]{3,20}$/.test(sid)) throw new Error('Student ID: 3-20 letters, numbers or dashes.');
   if (nm.length < 3) throw new Error('Enter the full name.');
-  if (password.length < 8) throw new Error('The password must be at least 8 characters.');
   if (!['sa', 'supervisor'].includes(role)) throw new Error('Choose Student assistant or Supervisor.');
 
   const { data: invite, error: inviteError } = await supabase.rpc('admin_create_invite', { sid, nm, r: role });

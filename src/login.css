@@ -1,0 +1,142 @@
+/*
+  Login. A framed split: a dark art panel (headline, rings, a phone with a sample dashboard) and a clean sign-in card that
+  overlaps it. The card follows light / dark; the art panel is always dark. Fields use floating labels instead of
+  placeholder text. A custom cursor is added for devices with a mouse (see Cursor.vue).
+*/
+.lg { --u: 1; min-height: 100dvh; padding: 12px; background: var(--bg); color: var(--text); }
+.lg * { box-sizing: border-box; }
+.lg-frame { position: relative; display: grid; grid-template-columns: minmax(0, 55fr) minmax(0, 45fr); min-height: calc(100dvh - 24px); border-radius: 36px; overflow: hidden; background: #0a0922; box-shadow: var(--shadow); animation: lg-in 1s var(--ease) both; }
+@keyframes lg-in { from { opacity: 0; transform: translateY(16px) scale(.975); } }
+
+/* ---------- art ---------- */
+.lg-art { position: relative; overflow: hidden; padding: 40px 44px; color: #fff; background: linear-gradient(160deg, #1b1953 0%, #0e0d33 52%, #08071c 100%); }
+.lg-glow { position: absolute; border-radius: 50%; filter: blur(60px); will-change: transform; }
+.lg-glow.g1 { width: 62%; aspect-ratio: 1; left: -16%; top: 6%; background: radial-gradient(circle, rgba(88, 76, 245, .5), transparent 68%); animation: lg-drift 16s ease-in-out infinite alternate; }
+.lg-glow.g2 { width: 50%; aspect-ratio: 1; right: -10%; bottom: -8%; background: radial-gradient(circle, rgba(255, 176, 60, .22), transparent 68%); animation: lg-drift 20s ease-in-out -7s infinite alternate-reverse; }
+@keyframes lg-drift { to { transform: translate3d(12%, 8%, 0) scale(1.12); } }
+.lg-tag { position: relative; z-index: 2; max-width: 34ch; margin: 0; font-size: .86rem; line-height: 1.5; color: rgba(255, 255, 255, .72); animation: lg-up .9s var(--ease) .3s both; }
+.lg-hero { position: absolute; left: 0; right: 34px; top: 17%; display: grid; place-items: center; text-align: center; }
+.lg-ring { position: absolute; left: 50%; top: 50%; border: 1px solid rgba(255, 255, 255, .13); border-radius: 50%; transform: translate(-50%, -50%); animation: lg-ripple 7s ease-in-out infinite; }
+.lg-ring.r1 { width: 270px; height: 270px; }
+.lg-ring.r2 { width: 420px; height: 420px; animation-delay: -2.3s; border-color: rgba(255, 255, 255, .09); }
+.lg-ring.r3 { width: 590px; height: 590px; animation-delay: -4.6s; border-color: rgba(255, 255, 255, .06); }
+@keyframes lg-ripple { 0%, 100% { transform: translate(-50%, -50%) scale(.94); opacity: .5; } 50% { transform: translate(-50%, -50%) scale(1.05); opacity: 1; } }
+.lg-head { position: relative; margin: 0; font-family: var(--font-display); font-size: clamp(3rem, 6.4vw, 6.2rem); font-weight: 600; line-height: .95; letter-spacing: -0.055em; color: #fff; }
+.lg-head span { display: block; overflow: hidden; padding-bottom: .08em; }
+.lg-head em { display: block; font-style: normal; animation: lg-line 1.1s var(--ease) both; }
+.lg-head span:nth-child(1) em { animation-delay: .35s; }
+.lg-head span:nth-child(2) em { animation-delay: .5s; }
+@keyframes lg-line { from { transform: translateY(105%); } }
+
+/* the phone with a sample dashboard */
+.lg-phone-wrap { position: absolute; left: calc(50% - 17px); bottom: -9em; width: 19em; height: 37em; font-size: calc(14px * var(--u)); transform: translateX(-50%); animation: lg-rise 1.5s var(--ease) .5s both; }
+.lg-phone { position: relative; width: 100%; height: 100%; padding: .55em; border-radius: 3.1em; background: linear-gradient(145deg, #5a5d70 0%, #1a1b27 38%, #34364a 100%); box-shadow: inset 0 0 0 .12em rgba(255, 255, 255, .22), 0 3em 5em -1.5em rgba(0, 0, 0, .85); transform: rotate(-6deg); animation: lg-sway 9s ease-in-out infinite; }
+.lgp-notch { position: absolute; z-index: 2; left: 50%; top: 1.15em; width: 5.4em; height: 1.45em; transform: translateX(-50%); border-radius: 1em; background: #05060f; }
+.lgp-screen { height: 100%; padding: 3.3em 1.1em 1em; border-radius: 2.6em; overflow: hidden; background: #0b0c18; color: #fff; }
+.lgp-week { margin: 0; font-size: .7em; color: rgba(255, 255, 255, .55); }
+.lgp-big { margin: .1em 0 .55em; font-family: var(--font-display); font-size: 1.9em; font-weight: 600; letter-spacing: -0.04em; }
+.lgp-chart { display: grid; grid-template-columns: repeat(6, 1fr); align-items: end; gap: .55em; height: 9.2em; padding: 1em .9em .7em; border-radius: 1.2em; background: #f2f3fb; }
+.lgp-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: .35em; height: 100%; }
+.lgp-col small { font-size: .62em; font-weight: 700; color: #6b6f92; }
+.lgp-bar { display: flex; align-items: flex-end; width: 1.5em; height: calc(var(--need) * .066em); border-radius: .5em; overflow: hidden; background: #cfd2f0; }
+.lgp-bar i { display: block; width: 100%; height: var(--got); border-radius: .5em; background: linear-gradient(180deg, #6a5cff, #3a2fc4); transform-origin: bottom; animation: lgp-grow 8s var(--ease) infinite; animation-delay: calc(var(--i, 0) * .12s); }
+.lgp-col { animation: none; }
+.lgp-cat { margin: 1em 0 .5em; font-size: .72em; color: rgba(255, 255, 255, .55); }
+.lgp-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6em; }
+.lgp-tile { display: flex; flex-direction: column; justify-content: space-between; gap: 1.4em; height: 7em; padding: .75em; border-radius: 1em; background: linear-gradient(160deg, #23253d, #14152a); box-shadow: inset 0 0 0 .08em rgba(255, 255, 255, .06); }
+.lgp-tile b { font-family: var(--font-display); font-size: 1em; letter-spacing: -0.02em; }
+.lgp-tile span { height: .35em; border-radius: 1em; background: rgba(255, 255, 255, .12); overflow: hidden; }
+.lgp-tile span i { display: block; width: var(--p); height: 100%; border-radius: 1em; background: #ffc83d; transform-origin: left; animation: lgp-fill 8s var(--ease) infinite; animation-delay: calc(var(--i, 0) * .2s); }
+@keyframes lgp-grow { 0%, 6% { transform: scaleY(0); } 30%, 88% { transform: scaleY(1); } 100% { transform: scaleY(0); } }
+@keyframes lgp-fill { 0%, 14% { transform: scaleX(0); } 40%, 88% { transform: scaleX(1); } 100% { transform: scaleX(0); } }
+@keyframes lg-sway { 0%, 100% { transform: rotate(-6deg) translateY(0); } 50% { transform: rotate(-4.5deg) translateY(-.7em); } }
+@keyframes lg-rise { from { opacity: 0; translate: 0 120px; } }
+
+/* ---------- the sign-in card ---------- */
+.lg-panel { position: relative; z-index: 2; display: flex; flex-direction: column; margin-left: -34px; padding: 34px 46px 26px; border-radius: 36px; background: var(--surface); }
+.lg-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; animation: lg-up .8s var(--ease) .2s both; }
+.lg-brand { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; }
+.lg-brand img { border-radius: 10px; }
+.lg-tools { display: flex; align-items: center; gap: 4px; }
+.lg-ghost { min-height: 0; padding: .5rem .9rem; border: 0; border-radius: 999px; background: transparent; box-shadow: none; color: var(--muted); font-size: .9rem; font-weight: 600; }
+.lg-ghost:hover:not(:disabled), .lg-mode:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); border: 0; }
+.lg-mode { width: 38px; height: 38px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: transparent; box-shadow: none; color: var(--muted); }
+
+.lg-form { width: min(100%, 440px); margin: auto; padding: 28px 0; }
+.lg-form > * { animation: lg-up .8s var(--ease) both; }
+.lg-title { margin: 0 0 1.6rem; font-family: var(--font-display); font-size: clamp(2.6rem, 4.2vw, 3.6rem); font-weight: 500; line-height: 1; letter-spacing: -0.05em; animation-delay: .3s; }
+.lg-note { margin: -.8rem 0 1.4rem; color: var(--muted); animation-delay: .35s; }
+.lg-fields { display: grid; gap: 14px; animation-delay: .45s; }
+.lg-field { position: relative; }
+.lg-field input { width: 100%; height: 60px; padding: 24px 26px 6px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font-size: 1rem; transition: border-color .2s, box-shadow .2s, background-color .2s; }
+.lg-field.has-end input { padding-right: 62px; }
+.lg-field label { position: absolute; left: 27px; top: 50%; margin: 0; font-weight: 500; line-height: 1.2; transform: translateY(-50%); color: var(--muted); font-size: 1rem; pointer-events: none; transition: top .2s var(--ease), font-size .2s var(--ease), color .2s, transform .2s var(--ease); }
+.lg-field input:focus + label, .lg-field input:not(:placeholder-shown) + label, .lg-field input:-webkit-autofill + label { top: 18px; transform: none; font-size: .72rem; font-weight: 600; }
+.lg-field input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent); }
+.lg-field input:focus + label { color: var(--accent); }
+.lg-field.bad input { border-color: var(--danger); }
+.lg-eye { position: absolute; right: 10px; top: 50%; width: 42px; height: 42px; min-height: 0; padding: 0; transform: translateY(-50%); border: 0; border-radius: 50%; background: transparent; box-shadow: none; color: var(--muted); }
+.lg-eye:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); border: 0; }
+.lg-eye:active:not(:disabled) { transform: translateY(-50%) scale(.92); }
+
+.lg-err { display: flex; align-items: flex-start; gap: 8px; margin: 14px 0 0; padding: .7rem 1rem; border-radius: 16px; font-size: .92rem; color: var(--danger); background: color-mix(in srgb, var(--danger) 9%, var(--surface)); border: 1px solid color-mix(in srgb, var(--danger) 28%, var(--border)); }
+.lg-err .icon-svg { margin-top: 2px; flex: none; }
+.lg-forgot { display: block; min-height: 0; margin: 12px 0 0 12px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--accent); font-size: .9rem; font-weight: 600; animation-delay: .55s; }
+.lg-forgot:hover:not(:disabled) { background: none; border: 0; text-decoration: underline; }
+.lg-help { margin: 8px 12px 0; color: var(--muted); font-size: .88rem; line-height: 1.5; }
+.lg-fold-enter-active, .lg-fold-leave-active { transition: opacity .25s ease, transform .3s var(--ease); }
+.lg-fold-enter-from, .lg-fold-leave-to { opacity: 0; transform: translateY(-6px); }
+
+.lg-submit { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; height: 60px; margin-top: 22px; overflow: hidden; border: 0; border-radius: 999px; color: #fff; font-size: 1.05rem; font-weight: 600; background: linear-gradient(180deg, #6254f7 0%, #4338ca 58%, #7c4ad0 100%); box-shadow: 0 18px 32px -16px rgba(67, 56, 202, .85), inset 0 1px 0 rgba(255, 255, 255, .28); transition: transform .25s var(--ease), box-shadow .25s; animation-delay: .65s; }
+.lg-submit::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, .35) 50%, transparent 65%); transform: translateX(-120%); }
+.lg-submit:hover:not(:disabled) { transform: translateY(-2px); border: 0; background: linear-gradient(180deg, #6254f7 0%, #4338ca 58%, #7c4ad0 100%); box-shadow: 0 22px 36px -16px rgba(67, 56, 202, .95), inset 0 1px 0 rgba(255, 255, 255, .28); }
+.lg-submit:hover:not(:disabled)::after { transform: translateX(120%); transition: transform .8s var(--ease); }
+.lg-submit:disabled { opacity: .65; cursor: not-allowed; }
+.lg-in { transform: scaleX(-1); transition: transform .25s var(--ease); }
+.lg-submit:hover .lg-in { transform: scaleX(-1) translateX(4px); }
+.lg-spin { width: 21px; height: 21px; animation: lg-turn .8s linear infinite; }
+@keyframes lg-turn { to { transform: rotate(360deg); } }
+.lg-form.shake { animation: lg-shake .5s var(--ease); }
+@keyframes lg-shake { 0%, 100% { transform: translateX(0); } 18% { transform: translateX(-10px); } 38% { transform: translateX(8px); } 58% { transform: translateX(-6px); } 78% { transform: translateX(3px); } }
+
+.lg-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; font-size: .8rem; color: var(--muted); animation: lg-up .8s var(--ease) .9s both; }
+@keyframes lg-up { from { opacity: 0; translate: 0 18px; } }
+
+/* ---------- the custom cursor ---------- */
+.cur { position: fixed; inset: 0; z-index: 9999; pointer-events: none; mix-blend-mode: difference; }
+.cur-ring, .cur-dot { position: fixed; left: 0; top: 0; display: block; opacity: 0; transition: opacity .25s; will-change: transform; }
+.cur-on .cur-ring, .cur-on .cur-dot { opacity: 1; }
+.cur-ring b { display: block; width: 40px; height: 40px; margin: -20px 0 0 -20px; border: 1.5px solid #fff; border-radius: 50%; transition: width .3s var(--ease), height .3s var(--ease), margin .3s var(--ease), background-color .3s, opacity .2s; }
+.cur-dot b { display: block; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: #fff; transition: transform .25s var(--ease); }
+.cur-link .cur-ring b { width: 68px; height: 68px; margin: -34px 0 0 -34px; background: rgba(255, 255, 255, .22); }
+.cur-link .cur-dot b { transform: scale(.4); }
+.cur-down .cur-ring b { width: 26px; height: 26px; margin: -13px 0 0 -13px; background: rgba(255, 255, 255, .3); }
+.cur-text .cur-ring, .cur-text .cur-dot { opacity: 0; }
+.lg.use-cursor, .lg.use-cursor * { cursor: none !important; }
+.lg.use-cursor input { cursor: text !important; }
+
+/* ---------- tablets and phones: the art becomes a header and the card slides over it ---------- */
+@media (max-width: 900px) {
+  .lg { --u: .6; padding: 8px; }
+  .lg-frame { display: block; min-height: 0; border-radius: 28px; }
+  .lg-art { height: 340px; padding: 24px 22px; }
+  .lg-hero { right: 0; top: 27%; }
+  .lg-ring.r1 { width: 190px; height: 190px; } .lg-ring.r2 { width: 300px; height: 300px; } .lg-ring.r3 { width: 420px; height: 420px; }
+  .lg-head { font-size: clamp(2.6rem, 12vw, 3.8rem); }
+  .lg-phone-wrap { left: 50%; bottom: -17em; }
+  .lg-panel { margin: -30px 0 0; padding: 26px 22px 22px; border-radius: 28px 28px 28px 28px; }
+  .lg-form { padding: 22px 0 18px; }
+  .lg-title { font-size: 2.6rem; margin-bottom: 1.2rem; }
+  .lg-ghost { padding: .5rem .6rem; }
+  .lg-foot { margin-top: 8px; }
+}
+
+/* dark mode: the accent is too deep on a dark card, so links and labels use a lighter tint of it */
+:root[data-theme='dark'] .lg-brand .wordmark span { color: #b9b4ff; }
+:root[data-theme='dark'] .lg-forgot, :root[data-theme='dark'] .lg-field input:focus + label { color: color-mix(in srgb, var(--accent) 50%, #fff); }
+
+/* people who ask their device for less motion see the finished picture */
+@media (prefers-reduced-motion: reduce) {
+  .lgp-bar i, .lgp-tile span i, .lg-ring, .lg-glow, .lg-phone, .lg-phone-wrap, .lg-frame, .lg-head em, .lg-form > *, .lg-tag, .lg-top, .lg-foot { animation: none !important; }
+  .lg-phone { transform: rotate(-6deg); }
+}

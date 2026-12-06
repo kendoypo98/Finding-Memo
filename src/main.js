@@ -4,5 +4,7 @@ import './styles.css';
 import './find.css';
 import './modern.css';
 import './shell.css';
+import './landing.css';
+import './login.css';
 
 createApp(App).mount('#root');

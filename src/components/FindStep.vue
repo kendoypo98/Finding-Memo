@@ -3,8 +3,9 @@
 import { ref, computed, onMounted, watchEffect } from 'vue';
 import Icon from './Icon.vue';
 import FindingLoader from './FindingLoader.vue';
+import Combobox from './Combobox.vue';
 import { DAY_NAMES, fmtRange, fmtTime, findUniqueName, niceName } from '../lib/schedule.js';
-import { dutyBlocks } from '../lib/relieve.js';
+import { dutyBlocks, roomOf } from '../lib/relieve.js';
 import { state, isStaff, triesLeft, refreshTries, chooseWho, setDate, runRequest, requestProblem, roomClasses, dayOfDate } from '../store.js';
 
 const query = ref('');
@@ -21,13 +22,11 @@ const use24 = computed(() => state.prefs.use24);
 // the account already knows who you are: pre-select it (the admin chooses anyone)
 watchEffect(() => { if (!admin.value && account.value && !state.req.who) chooseWho(account.value.name); });
 
-const words = (q) => q.toLowerCase().split(/[^a-z0-9ñ]+/).filter(Boolean);
-// the admin may browse names; everyone else only ever sees one unambiguous full-name match
-const adminHits = computed(() => {
-  const w = words(query.value);
-  if (!admin.value || !w.length) return [];
-  return state.model.sas.filter((s) => w.every((x) => s.name.toLowerCase().includes(x))).slice(0, 8);
-});
+// admins and supervisors choose from the whole list; everyone else only ever sees one unambiguous full-name match
+const staffOptions = computed(() => (admin.value
+  ? state.model.sas.map((s) => ({ value: s.name, label: niceName(s.name), hint: roomOf(s) ? `Room ${roomOf(s)}` : '' }))
+    .sort((a, b) => a.label.localeCompare(b.label)) : []));
+const pickName = (o) => { chooseWho(o.value); searching.value = false; };
 const uniqueHit = computed(() => (!admin.value ? findUniqueName(query.value, state.model.sas) : null));
 
 function pick(s) { chooseWho(s.name); query.value = ''; searching.value = false; }
@@ -38,6 +37,7 @@ const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m %
 const toMin = (v) => { const [h, m] = String(v).split(':').map(Number); return Number.isFinite(h) ? h * 60 + (m || 0) : 0; };
 const onBlock = (b) => state.req.start === b.start && state.req.end === b.end;
 
+const roomOptions = computed(() => rooms.value.map((r) => ({ value: r, label: r })));
 const rooms = computed(() => [...new Set(state.labs.map((l) => l.lab))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })));
 const classes = computed(() => (day.value ? roomClasses(state.req.room.trim(), day.value) : []));
 const roomKnown = computed(() => state.labs.some((l) => l.lab === state.req.room.trim()));
@@ -70,18 +70,16 @@ const problem = computed(() => requestProblem());
         <button type="button" class="link small" @click="searching = true">{{ admin ? 'Change' : 'Find for someone else' }}</button>
       </div>
       <template v-else>
-        <input id="fr-who" v-model="query" type="text" class="search" autocomplete="off"
-          :placeholder="admin ? 'Type a name' : 'Full name as written in the schedule'"
-          @keydown.enter="(admin ? adminHits[0] : uniqueHit) && pick(admin ? adminHits[0] : uniqueHit)" />
-        <div v-if="admin && adminHits.length" class="fr-hits">
-          <button v-for="s in adminHits" :key="s.name" type="button" @click="pick(s)">{{ niceName(s.name) }}</button>
-        </div>
-        <div v-else-if="uniqueHit" class="chips">
-          <button class="primary" type="button" @click="pick(uniqueHit)"><Icon name="check" :size="16" /> {{ niceName(uniqueHit.name) }}</button>
-        </div>
-        <p v-else-if="query.trim()" class="muted small">
-          {{ admin ? 'No one matches.' : "Keep typing the full name. Other students' names are private, so nothing is listed." }}
-        </p>
+        <Combobox v-if="admin" id="fr-who" :options="staffOptions" placeholder="Choose or type a name" aria-label="Student assistant"
+          empty-text="No one matches" @select="pickName" />
+        <template v-else>
+          <input id="fr-who" v-model="query" type="text" class="search" autocomplete="off"
+            placeholder="Full name as written in the schedule" @keydown.enter="uniqueHit && pick(uniqueHit)" />
+          <div v-if="uniqueHit" class="chips">
+            <button class="primary" type="button" @click="pick(uniqueHit)"><Icon name="check" :size="16" /> {{ niceName(uniqueHit.name) }}</button>
+          </div>
+          <p v-else-if="query.trim()" class="muted small">Keep typing the full name. Other students' names are private, so nothing is listed.</p>
+        </template>
         <button v-if="sa" type="button" class="link small" @click="searching = false; query = ''">Keep {{ niceName(sa.name) }}</button>
       </template>
     </div>
@@ -115,8 +113,7 @@ const problem = computed(() => requestProblem());
       <!-- 4. room -->
       <div class="fr-block">
         <label class="fr-label" for="fr-room">Room</label>
-        <input id="fr-room" v-model="state.req.room" type="text" class="fr-input" list="fr-rooms" placeholder="e.g. 2309" autocomplete="off" />
-        <datalist id="fr-rooms"><option v-for="r in rooms" :key="r" :value="r" /></datalist>
+        <Combobox id="fr-room" v-model="state.req.room" :options="roomOptions" free placeholder="e.g. 2309" aria-label="Room" empty-text="Not in the room schedule" />
         <p v-if="state.req.room.trim() && day && classes.length" class="muted small">
           Classes in {{ state.req.room }} on {{ DAY_NAMES[day] }}:
           {{ classes.map((c) => fmtRange(c.start, c.end, use24)).join(', ') }}

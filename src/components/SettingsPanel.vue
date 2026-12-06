@@ -1,10 +1,11 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue';
 import Icon from './Icon.vue';
+import Combobox from './Combobox.vue';
 import { PRESETS, SCENES, imageToDataUrl } from '../theme.js';
 import { sfx } from '../lib/sfx.js';
 import { niceName } from '../lib/schedule.js';
-import { ROLES, addTries, changeName, changePassword, createAccount, listAccounts, resetPasswordFor } from '../lib/auth.js';
+import { DEFAULT_PASSWORD, ROLES, addTries, changeName, changePassword, createAccount, listAccounts, resetPasswordFor } from '../lib/auth.js';
 import { state, resetSettings, isAdmin, ask, showToast } from '../store.js';
 
 // Settings is a popup: it fades in over the page (and slides up from the bottom on a phone).
@@ -73,15 +74,15 @@ async function savePassword() {
 
 // ----- accounts (admin only) -----
 const ROLE_CHOICES = [['sa', 'Student assistant'], ['supervisor', 'Supervisor']];
-const form = ref({ role: 'sa', studentId: '', name: '', password: '' });
+const form = ref({ role: 'sa', studentId: '', name: '' });
 const createMsg = ref({ ok: false, text: '' });
 const creating = ref(false);
-const formReady = computed(() => form.value.studentId.trim().length >= 3 && form.value.name.trim().length >= 3 && form.value.password.length >= 8);
+const formReady = computed(() => form.value.studentId.trim().length >= 3 && form.value.name.trim().length >= 3);
 const people = ref([]);
 const peopleError = ref('');
 const loadingPeople = ref(false);
 const addBy = ref({}); // account id -> number of tries about to be added (5 by default)
-const scheduleNames = computed(() => (state.model ? state.model.sas.map((s) => s.name) : []));
+const nameOptions = computed(() => (state.model ? state.model.sas.map((s) => ({ value: s.name, label: niceName(s.name) })).sort((a, b) => a.label.localeCompare(b.label)) : []));
 const TRY_FEE = 5; // pesos per try, collected by the admin
 
 async function loadPeople() {
@@ -96,10 +97,10 @@ async function submitAccount() {
   creating.value = true; createMsg.value = { ok: false, text: '' };
   try {
     const made = await createAccount(form.value);
-    form.value = { role: form.value.role, studentId: '', name: '', password: '' };
+    form.value = { role: form.value.role, studentId: '', name: '' };
     await ask({
       title: 'Account created',
-      text: `${niceName(made.name)} can now log in as ${ROLES[made.role].toLowerCase()} with the Student ID and password you set. Ask them to change the password in Settings.`,
+      text: `${niceName(made.name)} can now log in as ${ROLES[made.role].toLowerCase()} with their Student ID and the temporary password ${DEFAULT_PASSWORD}. Ask them to change it in Settings.`,
       okLabel: 'Done', cancelLabel: '', icon: 'success',
     });
     loadPeople();
@@ -123,13 +124,12 @@ async function giveTries(p) {
 }
 
 const target = ref('');
-const tempPw = ref('');
 const resetMsg = ref({ ok: false, text: '' });
 async function resetStudent() {
   try {
-    await resetPasswordFor(target.value, tempPw.value);
-    resetMsg.value = { ok: true, text: `Done. Give them the temporary password and ask them to change it in Settings.` };
-    target.value = ''; tempPw.value = '';
+    await resetPasswordFor(target.value);
+    resetMsg.value = { ok: true, text: `Done. Their password is now ${DEFAULT_PASSWORD}. Ask them to change it in Settings.` };
+    target.value = '';
   } catch (e) { resetMsg.value = { ok: false, text: e.message }; }
 }
 
@@ -270,10 +270,8 @@ function pickAccent(e) { state.prefs.accent = e.target.value; state.prefs.useCus
               <label for="new-sid" class="sub-label">Student ID</label>
               <input id="new-sid" v-model="form.studentId" type="text" autocomplete="off" placeholder="e.g. 2024-00123" />
               <label for="new-name" class="sub-label">Full name</label>
-              <input id="new-name" v-model="form.name" type="text" autocomplete="off" list="new-names" placeholder="As written in the schedule" />
-              <datalist id="new-names"><option v-for="n in scheduleNames" :key="n" :value="n" /></datalist>
-              <label for="new-pw" class="sub-label">Temporary password</label>
-              <input id="new-pw" v-model="form.password" type="text" autocomplete="off" placeholder="At least 8 characters" />
+              <Combobox id="new-name" v-model="form.name" :options="nameOptions" free placeholder="Choose or type a name" aria-label="Full name" empty-text="Not in the schedule" />
+              <p class="temp-pw">Temporary password for every new account: <code>{{ DEFAULT_PASSWORD }}</code></p>
               <div class="modal-actions inline-actions"><button class="primary" :disabled="!formReady || creating">{{ creating ? 'Creating…' : 'Create account' }}</button></div>
               <p v-if="createMsg.text" class="notice small err" role="alert">{{ createMsg.text }}</p>
             </form>
@@ -308,9 +306,7 @@ function pickAccent(e) { state.prefs.accent = e.target.value; state.prefs.useCus
               <span class="field-label">Help someone who forgot their password</span>
               <label for="set-target" class="sub-label">Student ID or name</label>
               <input id="set-target" v-model="target" type="text" autocomplete="off" />
-              <label for="set-temp" class="sub-label">Temporary password</label>
-              <input id="set-temp" v-model="tempPw" type="text" autocomplete="off" minlength="8" placeholder="At least 8 characters" />
-              <div class="modal-actions inline-actions"><button class="primary" :disabled="!target.trim() || tempPw.length < 8">Set temporary password</button></div>
+              <div class="modal-actions inline-actions"><button class="primary" :disabled="!target.trim()">Reset password to {{ DEFAULT_PASSWORD }}</button></div>
               <p v-if="resetMsg.text" class="notice small" :class="{ err: !resetMsg.ok }" :role="resetMsg.ok ? 'status' : 'alert'">{{ resetMsg.text }}</p>
             </form>
           </div>
