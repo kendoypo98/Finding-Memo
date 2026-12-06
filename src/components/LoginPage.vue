@@ -50,7 +50,7 @@ const ROOMS = [['2309', 86], ['1106', 64], ['5501', 100]];
 </script>
 
 <template>
-  <div class="lg" :class="{ 'use-cursor': cursorOn }">
+  <div class="lgn" :class="{ 'use-cursor': cursorOn }">
     <Cursor @active="cursorOn = $event" />
 
     <div class="lg-frame">

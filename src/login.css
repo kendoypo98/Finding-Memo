@@ -3,8 +3,8 @@
   overlaps it. The card follows light / dark; the art panel is always dark. Fields use floating labels instead of
   placeholder text. A custom cursor is added for devices with a mouse (see Cursor.vue).
 */
-.lg { --u: 1; min-height: 100dvh; padding: 12px; background: var(--bg); color: var(--text); }
-.lg * { box-sizing: border-box; }
+.lgn { --u: 1; min-height: 100dvh; padding: 12px; background: var(--bg); color: var(--text); }
+.lgn * { box-sizing: border-box; }
 .lg-frame { position: relative; display: grid; grid-template-columns: minmax(0, 55fr) minmax(0, 45fr); min-height: calc(100dvh - 24px); border-radius: 36px; overflow: hidden; background: #0a0922; box-shadow: var(--shadow); animation: lg-in 1s var(--ease) both; }
 @keyframes lg-in { from { opacity: 0; transform: translateY(16px) scale(.975); } }
 
@@ -112,12 +112,12 @@
 .cur-link .cur-dot b { transform: scale(.4); }
 .cur-down .cur-ring b { width: 26px; height: 26px; margin: -13px 0 0 -13px; background: rgba(255, 255, 255, .3); }
 .cur-text .cur-ring, .cur-text .cur-dot { opacity: 0; }
-.lg.use-cursor, .lg.use-cursor * { cursor: none !important; }
-.lg.use-cursor input { cursor: text !important; }
+.lgn.use-cursor, .lgn.use-cursor * { cursor: none !important; }
+.lgn.use-cursor input { cursor: text !important; }
 
 /* ---------- tablets and phones: the art becomes a header and the card slides over it ---------- */
 @media (max-width: 900px) {
-  .lg { --u: .6; padding: 8px; }
+  .lgn { --u: .6; padding: 8px; }
   .lg-frame { display: block; min-height: 0; border-radius: 28px; }
   .lg-art { height: 340px; padding: 24px 22px; }
   .lg-hero { right: 0; top: 27%; }
