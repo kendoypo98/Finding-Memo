@@ -2,12 +2,16 @@
 import { reactive, watch } from 'vue';
 import { load, save, remove, setUser } from './lib/storage.js';
 import { DEFAULT_PREFS, applyTheme } from './theme.js';
-import { getProfile, logout as signOut } from './lib/auth.js';
+import { getProfile, logout as signOut, useTry } from './lib/auth.js';
 import { loadSchedule, loadLabs } from './lib/db.js';
 import { configured, supabase } from './lib/supabase.js';
 import { DAYS } from './lib/schedule.js';
-import { generateSlots } from './lib/reliever.js';
+import { findRelievers, needIntervals, roomOf, dutyBlocks } from './lib/relieve.js';
 import { sfx } from './lib/sfx.js';
+
+function blankRequest() {
+  return { who: '', date: '', room: '', start: 9 * 60, end: 14 * 60, onlyClass: false, unavailable: [], avoid: [] };
+}
 
 export const state = reactive({
   profile: undefined, // undefined = checking the session, null = logged out
@@ -16,23 +20,28 @@ export const state = reactive({
   prefs: { ...DEFAULT_PREFS },
   model: null,
   uploadedAt: null,
-  labs: [],
-  labSource: 'shared', // 'shared' = saved by the admin, 'mine' = scanned by this student on this device
+  labs: [], // when each room has a class: [{ lab, day, start, end }]
   status: { loading: false, error: '' },
   initError: '', // the session check failed for a reason other than being logged out
   toast: '',
-  step: null, // null = pick a sensible first step once the schedule is loaded
-  me: null,
-  days: [],
-  dates: {},
-  absent: {},
-  pieces: [],
-  assignments: {},
+  step: null, // null = pick a sensible first step once the schedule is loaded; 0 import, 1 request, 2 result
+  req: blankRequest(), // what the person is asking for
+  result: null, // { segments, gaps, complete } for that request
+  finding: false, // the "finding relievers" animation is playing
 });
 
 try { state.darkPre = localStorage.getItem('freever-landing-dark') === '1'; } catch { /* ignore */ }
 
-export const isAdmin = () => state.profile?.role === 'admin';
+export const isAdmin = () => state.profile?.role === 'admin'; // creates accounts, adds tries, resets passwords
+export const isStaff = () => ['admin', 'supervisor'].includes(state.profile?.role); // imports the schedules, unlimited tries
+/** Tries a student assistant has left, or null when the account has no limit. */
+export const triesLeft = () => (isStaff() ? null : state.profile?.tries ?? null);
+
+/** Re-read the tries from the database (the admin may have added some since the page was opened). */
+export async function refreshTries() {
+  if (!state.profile || isStaff()) return;
+  try { const p = await getProfile(); if (p) state.profile.tries = p.tries; } catch { /* keep the number we have */ }
+}
 
 export function toggleLandingDark() {
   state.darkPre = !state.darkPre;
@@ -46,11 +55,14 @@ export function showToast(text, ms = 3500) {
   toastTimer = setTimeout(() => { state.toast = ''; }, ms);
 }
 
-/** In-app replacement for confirm(): resolves true / false. Rendered by ConfirmDialog.vue. */
-export const dialog = reactive({ open: false, title: '', text: '', okLabel: 'OK', danger: false, resolve: null });
-export function ask({ title, text = '', okLabel = 'OK', danger = false }) {
+/**
+ * In-app replacement for confirm(): resolves true / false. Rendered by ConfirmDialog.vue as a centred popup.
+ * icon: 'warning' | 'question' | 'danger' | 'success' | 'info'. danger turns the confirm button red.
+ */
+export const dialog = reactive({ open: false, title: '', text: '', okLabel: 'OK', cancelLabel: 'Cancel', danger: false, icon: 'question', resolve: null });
+export function ask({ title, text = '', okLabel = 'OK', cancelLabel = 'Cancel', danger = false, icon = '' }) {
   return new Promise((resolve) => {
-    Object.assign(dialog, { open: true, title, text, okLabel, danger, resolve });
+    Object.assign(dialog, { open: true, title, text, okLabel, cancelLabel, danger, icon: icon || (danger ? 'warning' : 'question'), resolve });
   });
 }
 export function answer(ok) {
@@ -59,17 +71,29 @@ export function answer(ok) {
   r?.(ok);
 }
 
-/** Next calendar date (YYYY-MM-DD) falling on the given MON..SAT; today only counts while the shift (endMin) is still running. */
-function nextDateFor(day, endMin = 0) {
-  const target = DAYS.indexOf(day) + 1; // Date.getDay(): MON = 1
+// ----- dates -----
+const pad = (n) => String(n).padStart(2, '0');
+export const isoOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+/** 'YYYY-MM-DD' -> MON..SAT, or null for Sunday / nonsense. */
+export function dayOfDate(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+  if (!m) return null;
+  const g = new Date(+m[1], +m[2] - 1, +m[3]).getDay(); // 0 = Sunday
+  return g === 0 ? null : DAYS[g - 1];
+}
+const mySa = (name) => state.model?.sas.find((s) => s.name === name) || null;
+
+/** Today, or the next day from today on when the student has duty. */
+function firstDutyDate(sa) {
   const d = new Date();
-  const nowMin = d.getHours() * 60 + d.getMinutes();
-  if (d.getDay() === target && endMin && nowMin >= endMin) d.setDate(d.getDate() + 1);
-  while (d.getDay() !== target) d.setDate(d.getDate() + 1);
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  for (let i = 0; i < 8; i++, d.setDate(d.getDate() + 1)) {
+    const day = DAYS[d.getDay() - 1];
+    if (day && sa && dutyBlocks(sa, day).length) return isoOf(d);
+  }
+  return isoOf(new Date());
 }
 
+// ----- loading -----
 export async function loadData() {
   state.status = { loading: true, error: '' };
   try {
@@ -80,27 +104,24 @@ export async function loadData() {
     state.status = { loading: false, error: e.message };
   }
   try { state.labs = await loadLabs(); } catch { /* the schedule simply has no rooms yet */ }
-  // a student's own laboratory scan (kept on this device) replaces the shared one; the admin always uses the shared one
-  const mine = load('mylabs', null);
-  if (!isAdmin() && Array.isArray(mine) && mine.length) { state.labs = mine; state.labSource = 'mine'; } else state.labSource = 'shared';
   restoreFlow();
 }
 
-// ----- the wizard survives a refresh (kept per account in this browser) -----
+// ----- the request survives a refresh (kept per account in this browser) -----
 let restoring = false;
 function restoreFlow() {
-  const w = load('wizard2', null);
-  if (!w || !state.model || state.me) return;
-  if (!state.model.sas.some((s) => s.name === w.me?.name)) return;
+  const w = load('wizard3', null);
+  if (!w || !state.model || state.req.who) return;
+  if (!mySa(w.req?.who)) return;
   restoring = true;
-  state.me = w.me; state.days = w.days || []; state.dates = w.dates || {}; state.absent = w.absent || {};
-  state.pieces = w.pieces || []; state.assignments = w.assignments || {};
-  if (state.pieces.length) state.step = w.step ?? null;
+  state.req = { ...blankRequest(), ...w.req };
+  state.result = w.result || null;
+  state.step = state.result ? (w.step ?? 2) : (w.step === 2 ? 1 : w.step ?? null);
   restoring = false;
 }
-watch(() => [state.me, state.days, state.dates, state.absent, state.pieces, state.assignments, state.step], () => {
-  if (!state.profile || restoring || !state.me) return; // cleared only by resetFlow, so enter() cannot wipe it before restoreFlow runs
-  save('wizard2', { me: state.me, days: state.days, dates: state.dates, absent: state.absent, pieces: state.pieces, assignments: state.assignments, step: state.step });
+watch(() => [state.req, state.result, state.step], () => {
+  if (!state.profile || restoring || !state.req.who) return; // cleared only by resetFlow
+  save('wizard3', { req: state.req, result: state.result, step: state.step });
 }, { deep: true });
 
 /** Called once a profile is known (after the session check or a login). */
@@ -109,10 +130,10 @@ export function enter(profile) {
   if (!profile) return;
   setUser(profile.id); // scope local prefs to this account
   const saved = load('prefs', {});
-  if (saved.v !== 2) { delete saved.scene; delete saved.sfx; delete saved.sfxVolume; } // adopt the Halloween + sound defaults once
+  if (saved.v !== 4) { for (const k of ['preset', 'accent', 'useCustomAccent', 'scene', 'sfx', 'sfxVolume', 'fun']) delete saved[k]; } // adopt the modern, quiet defaults once
   setPrefs(saved);
-  state.model = null; state.labs = []; state.labSource = 'shared'; state.step = null;
-  state.me = null; state.days = []; state.dates = {}; state.absent = {}; state.pieces = []; state.assignments = {};
+  state.model = null; state.labs = []; state.step = null;
+  state.req = blankRequest(); state.result = null;
   loadData();
 }
 
@@ -146,48 +167,113 @@ watch(() => [state.profile, state.darkPre, state.prefs], () => {
 }, { deep: true, immediate: true });
 
 // a newly loaded schedule may not contain the previously chosen person any more
-watch(() => [state.model, state.me], () => {
-  if (state.me && state.model && !state.model.sas.some((s) => s.name === state.me.name)) {
-    state.me = null; state.days = []; state.pieces = []; state.assignments = {};
-  }
+watch(() => [state.model, state.req.who], () => {
+  if (state.req.who && state.model && !mySa(state.req.who)) resetFlow();
 });
 
-/** Use a laboratory schedule the student scanned themselves (this device only; nothing is saved for others). */
-export function setMyLabs(labs) {
-  state.labs = labs; state.labSource = 'mine';
-  save('mylabs', labs);
-  state.pieces = []; state.assignments = {}; // they were built from the old rooms
+// ----- the request -----
+
+/** The window for a day: the first duty block, falling back to 9:00 - 14:00. */
+function defaultWindow(sa, day) {
+  const first = sa && day ? dutyBlocks(sa, day)[0] : null;
+  return first ? { start: first.start, end: first.end } : { start: 9 * 60, end: 14 * 60 };
 }
 
-export async function clearMyLabs() {
-  remove('mylabs');
-  state.labSource = 'shared';
-  try { state.labs = await loadLabs(); } catch { state.labs = []; }
-  state.pieces = []; state.assignments = {};
+/** Choose who needs a reliever and fill in the rest from the schedule. */
+export function chooseWho(name) {
+  const sa = mySa(name);
+  if (!sa) return;
+  const date = firstDutyDate(sa);
+  state.req = { ...blankRequest(), who: name, date, room: roomOf(sa), ...defaultWindow(sa, dayOfDate(date)) };
+  state.result = null;
 }
 
-export function setResult(r) { state.pieces = r.pieces; state.assignments = r.assignments; }
+export function setDate(iso) {
+  state.req.date = iso;
+  const sa = mySa(state.req.who);
+  const day = dayOfDate(iso);
+  if (sa && day) Object.assign(state.req, defaultWindow(sa, day));
+  state.result = null;
+}
 
-export function generate() {
-  const mine = state.model?.sas.find((s) => s.name === state.me?.name);
-  if (!mine) return;
-  const dates = {};
-  state.days.forEach((d) => {
-    const latestEnd = Math.max(0, ...mine.shifts.filter((s) => s.type === 'duty' && s.day === d).map((s) => s.end));
-    dates[d] = state.dates[d] || nextDateFor(d, latestEnd);
+/** Everything about the request that can be wrong, in plain words. Empty when it is fine. */
+export function requestProblem(req = state.req) {
+  if (!req.who) return 'Choose who needs a reliever.';
+  if (!dayOfDate(req.date)) return 'Choose a date from Monday to Saturday.';
+  if (!String(req.room || '').trim()) return 'Choose the room.';
+  if (req.end <= req.start) return 'The end time must be later than the start time.';
+  return '';
+}
+
+/** Class times of a room on a day (what the laboratory schedule says), for display. */
+export const roomClasses = (room, day) => state.labs.filter((l) => l.lab === room && l.day === day);
+
+function compute() {
+  const r = state.req;
+  const day = dayOfDate(r.date);
+  const need = needIntervals({ labs: state.labs, room: r.room, day, start: r.start, end: r.end, onlyWhenClass: r.onlyClass });
+  const out = findRelievers({
+    model: state.model, who: r.who, day, start: r.start, end: r.end, need,
+    unavailable: new Set(r.unavailable), avoid: new Set(r.avoid),
   });
-  state.dates = dates;
-  const duty = mine.shifts.filter((s) => s.type === 'duty' && state.days.includes(s.day));
-  setResult(generateSlots({ model: state.model, me: state.me, shifts: duty, dates, absent: state.absent, labs: state.labs }));
-  state.step = 2;
-  showToast('Reliever list ready!');
-  sfx.ready();
+  state.result = { ...out, day, none: need.length === 0 };
+}
+
+const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const FIND_MS = 1500; // long enough to see the timetable being scanned, short enough never to feel slow
+
+/** Find the relievers. The answer is ready at once; the short scan animation is for the person, not the computer. */
+export async function runRequest() {
+  if (requestProblem() || state.finding) return;
+  state.finding = true;
+  try {
+    // a student assistant spends one try, counted in the database; admins and supervisors are not limited
+    if (!isStaff()) {
+      try {
+        state.profile.tries = await useTry();
+      } catch (e) {
+        if (e.message === 'no_tries') { state.profile.tries = 0; showToast('You have no tries left. Ask the admin to add more.'); }
+        else if (/use_try/.test(e.message)) showToast('The latest database update has not been run yet. Ask the admin.');
+        else showToast('Could not check your tries. Check your connection and try again.');
+        return;
+      }
+    }
+    state.req.avoid = []; state.req.unavailable = [];
+    compute();
+    if (!reducedMotion()) await new Promise((r) => { setTimeout(r, FIND_MS); });
+    state.step = 2;
+    sfx.ready();
+  } finally {
+    state.finding = false; // never leave the loader on screen, whatever happens
+  }
+}
+
+/** "Try another suggestion": try the people who were not chosen first. */
+export function tryAnother() {
+  const names = state.result.segments.map((s) => s.name).filter(Boolean);
+  state.req.avoid = [...new Set([...state.req.avoid, ...names])];
+  compute();
+}
+
+/** The chosen person cannot make it (leave, absent, no answer): suggest someone else. */
+export function cantMake(name) {
+  state.req.unavailable = [...new Set([...state.req.unavailable, name])];
+  compute();
+}
+
+/** Pick a different person for one stretch from the people who can cover all of it. */
+export function chooseFor(index, name) {
+  const seg = state.result.segments[index];
+  if (!seg || !seg.options.includes(name)) return;
+  const old = seg.name;
+  seg.name = name;
+  seg.options = [old, ...seg.options.filter((n) => n !== name)];
 }
 
 export function resetFlow() {
-  remove('wizard2');
+  remove('wizard3');
   state.step = isAdmin() ? 0 : 1;
-  state.me = null; state.days = []; state.dates = {}; state.absent = {}; state.pieces = []; state.assignments = {};
+  state.req = blankRequest(); state.result = null;
 }
 
 /** Replace the preference values in place so open panels keep a live reference to state.prefs. */

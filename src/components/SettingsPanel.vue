@@ -1,33 +1,36 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import Icon from './Icon.vue';
 import { PRESETS, SCENES, imageToDataUrl } from '../theme.js';
 import { sfx } from '../lib/sfx.js';
-import { DEFAULT_TEMPLATE } from '../lib/message.js';
-import { changePassword, resetPasswordFor } from '../lib/auth.js';
-import { state, resetSettings, isAdmin, showToast } from '../store.js';
+import { niceName } from '../lib/schedule.js';
+import { ROLES, addTries, changeName, changePassword, createAccount, listAccounts, resetPasswordFor } from '../lib/auth.js';
+import { state, resetSettings, isAdmin, ask, showToast } from '../store.js';
 
+// Settings is a popup: it fades in over the page (and slides up from the bottom on a phone).
+const props = defineProps({ open: Boolean });
 const emit = defineEmits(['close', 'clear']);
 const prefs = state.prefs; // setPrefs() updates this object in place, so it stays valid after a reset
 const panel = ref(null);
 const imageError = ref('');
 const tab = ref('appearance');
-const TABS = [
+const TABS = computed(() => [
   { id: 'appearance', label: 'Appearance', icon: 'sliders' },
-  { id: 'message', label: 'Message', icon: 'message' },
   { id: 'account', label: 'Account', icon: 'user' },
-];
+  ...(isAdmin() ? [{ id: 'people', label: 'Accounts', icon: 'users' }] : []),
+]);
 function tabKey(e) {
-  const i = TABS.findIndex((t) => t.id === tab.value);
+  const list = TABS.value;
+  const i = list.findIndex((t) => t.id === tab.value);
   const n = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? i - 1 : null;
   if (n === null) return;
   e.preventDefault();
-  tab.value = TABS[(n + TABS.length) % TABS.length].id;
-  e.currentTarget.parentElement.querySelector('[aria-selected="true"]')?.focus();
+  tab.value = list[(n + list.length) % list.length].id;
+  nextTick(() => e.currentTarget.parentElement.querySelector('[aria-selected="true"]')?.focus());
 }
-let opener = null;
 
 // behave like a real dialog: focus moves in, Tab stays inside, Esc closes, focus goes back to the button that opened it
+let opener = null;
 const focusables = () => [...panel.value.querySelectorAll('button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])')].filter((el) => !el.disabled && el.offsetParent !== null);
 function onKey(e) {
   if (e.key === 'Escape') { emit('close'); return; }
@@ -37,8 +40,29 @@ function onKey(e) {
   if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
   else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
 }
-onMounted(() => { opener = document.activeElement; panel.value?.querySelector('button')?.focus(); });
-onBeforeUnmount(() => opener?.focus?.());
+watch(() => props.open, async (open) => {
+  if (open) {
+    opener = document.activeElement;
+    await nextTick();
+    panel.value?.querySelector('[role="tab"][aria-selected="true"]')?.focus();
+  } else { opener?.focus?.(); opener = null; }
+});
+
+// ----- your account: name and password -----
+const newName = ref('');
+const nameMsg = ref({ ok: false, text: '' });
+const nameBusy = ref(false);
+watch(() => props.open, (open) => { if (open) { newName.value = state.profile?.name || ''; nameMsg.value = { ok: false, text: '' }; } });
+const nameChanged = computed(() => newName.value.trim().replace(/\s+/g, ' ') !== (state.profile?.name || '') && newName.value.trim().length >= 3);
+async function saveName() {
+  nameBusy.value = true;
+  try {
+    state.profile.name = await changeName(newName.value);
+    newName.value = state.profile.name;
+    nameMsg.value = { ok: true, text: 'Name changed.' };
+  } catch (e) { nameMsg.value = { ok: false, text: e.message }; }
+  finally { nameBusy.value = false; }
+}
 
 const pw = ref('');
 const pwMsg = ref({ ok: false, text: '' });
@@ -46,6 +70,58 @@ async function savePassword() {
   try { await changePassword(pw.value); pw.value = ''; pwMsg.value = { ok: true, text: 'Password changed.' }; }
   catch (e) { pwMsg.value = { ok: false, text: e.message }; }
 }
+
+// ----- accounts (admin only) -----
+const ROLE_CHOICES = [['sa', 'Student assistant'], ['supervisor', 'Supervisor']];
+const form = ref({ role: 'sa', studentId: '', name: '', password: '' });
+const createMsg = ref({ ok: false, text: '' });
+const creating = ref(false);
+const formReady = computed(() => form.value.studentId.trim().length >= 3 && form.value.name.trim().length >= 3 && form.value.password.length >= 8);
+const people = ref([]);
+const peopleError = ref('');
+const loadingPeople = ref(false);
+const addBy = ref({}); // account id -> number of tries about to be added (5 by default)
+const scheduleNames = computed(() => (state.model ? state.model.sas.map((s) => s.name) : []));
+const TRY_FEE = 5; // pesos per try, collected by the admin
+
+async function loadPeople() {
+  loadingPeople.value = true; peopleError.value = '';
+  try { people.value = await listAccounts(); }
+  catch (e) { peopleError.value = e.message; }
+  finally { loadingPeople.value = false; }
+}
+watch([() => props.open, tab], ([open, t]) => { if (open && t === 'people') loadPeople(); });
+
+async function submitAccount() {
+  creating.value = true; createMsg.value = { ok: false, text: '' };
+  try {
+    const made = await createAccount(form.value);
+    form.value = { role: form.value.role, studentId: '', name: '', password: '' };
+    await ask({
+      title: 'Account created',
+      text: `${niceName(made.name)} can now log in as ${ROLES[made.role].toLowerCase()} with the Student ID and password you set. Ask them to change the password in Settings.`,
+      okLabel: 'Done', cancelLabel: '', icon: 'success',
+    });
+    loadPeople();
+  } catch (e) { createMsg.value = { ok: false, text: e.message }; }
+  finally { creating.value = false; }
+}
+
+const amount = (p) => Math.max(1, Math.min(200, Math.floor(Number(addBy.value[p.id] ?? 5)) || 1));
+async function giveTries(p) {
+  const n = amount(p);
+  const ok = await ask({
+    title: `Add ${n} ${n === 1 ? 'try' : 'tries'}?`,
+    text: `${niceName(p.name)} pays ₱${n * TRY_FEE} (₱${TRY_FEE} each). Add them only after you have received the payment.`,
+    okLabel: `Yes, add ${n}`, cancelLabel: 'Not yet', icon: 'question',
+  });
+  if (!ok) return;
+  try {
+    p.tries = await addTries(p.id, n);
+    showToast(`Added ${n} for ${niceName(p.name).split(' ')[0]}. Collect ₱${n * TRY_FEE}.`);
+  } catch (e) { showToast(e.message); }
+}
+
 const target = ref('');
 const tempPw = ref('');
 const resetMsg = ref({ ok: false, text: '' });
@@ -56,8 +132,6 @@ async function resetStudent() {
     target.value = ''; tempPw.value = '';
   } catch (e) { resetMsg.value = { ok: false, text: e.message }; }
 }
-const tpl = (k) => (prefs.tpl[k] ?? DEFAULT_TEMPLATE[k]);
-const setTpl = (k, v) => { prefs.tpl = { ...prefs.tpl, [k]: v }; };
 
 async function onImage(e) {
   const f = e.target.files[0];
@@ -75,113 +149,173 @@ function pickAccent(e) { state.prefs.accent = e.target.value; state.prefs.useCus
 </script>
 
 <template>
-  <aside ref="panel" class="drawer" role="dialog" aria-modal="true" aria-label="Settings" @keydown="onKey">
-    <div class="row between settings-head">
-      <h2>Settings</h2>
-      <button class="icon-btn" aria-label="Close" @click="emit('close')"><Icon name="x" /></button>
-    </div>
+  <Transition name="modal">
+    <div v-if="open" class="modal-scrim" @mousedown.self="emit('close')">
+      <div ref="panel" class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" @keydown="onKey">
+        <header class="modal-head">
+          <h2 id="settings-title">Settings</h2>
+          <button class="icon-btn" aria-label="Close settings" @click="emit('close')"><Icon name="x" /></button>
+        </header>
 
-    <div class="settings-layout">
-      <nav class="settings-nav" role="tablist" aria-orientation="vertical" aria-label="Settings sections">
-        <button v-for="t in TABS" :key="t.id" :id="`tab-${t.id}`" type="button" role="tab" class="settings-tab"
-          :class="{ on: tab === t.id }" :aria-selected="tab === t.id" :aria-controls="`pane-${t.id}`"
-          :tabindex="tab === t.id ? 0 : -1" @click="tab = t.id" @keydown="tabKey">
-          <Icon :name="t.icon" :size="16" /> {{ t.label }}
-        </button>
-      </nav>
+        <nav class="modal-tabs" role="tablist" aria-label="Settings sections">
+          <button v-for="t in TABS" :key="t.id" :id="`tab-${t.id}`" type="button" role="tab" class="modal-tab"
+            :class="{ on: tab === t.id }" :aria-selected="tab === t.id" :aria-controls="`pane-${t.id}`"
+            :tabindex="tab === t.id ? 0 : -1" @click="tab = t.id" @keydown="tabKey">
+            <Icon :name="t.icon" :size="16" /> {{ t.label }}
+          </button>
+        </nav>
 
-      <div class="settings-body">
-    <div v-show="tab === 'appearance'" id="pane-appearance" role="tabpanel" aria-labelledby="tab-appearance">
-    <h3>Appearance</h3>
-    <div class="seggroup">
-      <button v-for="m in [['system', 'sliders'], ['light', 'sun'], ['dark', 'moon']]" :key="m[0]" class="seg" type="button"
-        :class="{ on: prefs.mode === m[0] }" :aria-pressed="prefs.mode === m[0]" @click="prefs.mode = m[0]">
-        <Icon :name="m[1]" :size="14" /> {{ m[0] }}
-      </button>
-    </div>
+        <div class="modal-body">
+          <!-- Appearance -->
+          <div v-show="tab === 'appearance'" id="pane-appearance" role="tabpanel" aria-labelledby="tab-appearance" class="pane">
+            <div class="field">
+              <span class="field-label">Mode</span>
+              <div class="seggroup">
+                <button v-for="m in [['system', 'sliders', 'Auto'], ['light', 'sun', 'Light'], ['dark', 'moon', 'Dark']]" :key="m[0]" class="seg" type="button"
+                  :class="{ on: prefs.mode === m[0] }" :aria-pressed="prefs.mode === m[0]" @click="prefs.mode = m[0]">
+                  <Icon :name="m[1]" :size="14" /> {{ m[2] }}
+                </button>
+              </div>
+            </div>
 
-    <label>Theme color</label>
-    <div class="swatches">
-      <button v-for="p in PRESETS" :key="p.id" type="button" class="swatch" :aria-pressed="prefs.preset === p.id && !prefs.useCustomAccent" :class="{ on: prefs.preset === p.id && !prefs.useCustomAccent }"
-        :style="{ background: p.accent }" :title="p.name" :aria-label="p.name" @click="pickPreset(p.id)" />
-    </div>
-    <label class="inline">Custom accent
-      <input type="color" :value="prefs.accent" @input="pickAccent" />
-    </label>
+            <div class="field">
+              <span class="field-label">Theme color</span>
+              <div class="swatches">
+                <button v-for="p in PRESETS" :key="p.id" type="button" class="swatch" :aria-pressed="prefs.preset === p.id && !prefs.useCustomAccent" :class="{ on: prefs.preset === p.id && !prefs.useCustomAccent }"
+                  :style="{ background: p.accent }" :title="p.name" :aria-label="p.name" @click="pickPreset(p.id)" />
+              </div>
+              <label class="inline">Custom accent
+                <input type="color" :value="prefs.accent" @input="pickAccent" />
+              </label>
+            </div>
 
-    <label>Animated background</label>
-    <div class="scenes" role="group" aria-label="Animated background">
-      <button v-for="s in SCENES" :key="s.id || 'none'" type="button" class="scene-btn" :class="{ on: (prefs.scene || '') === s.id }"
-        :aria-pressed="(prefs.scene || '') === s.id" @click="prefs.scene = s.id">
-        <span aria-hidden="true">{{ s.icon }}</span> {{ s.name }}
-      </button>
-    </div>
-    <p v-if="prefs.scene" class="muted small">A chosen scene replaces the background image below.</p>
+            <div class="field">
+              <label class="inline" for="set-size">Text size <input id="set-size" v-model.number="prefs.fontSize" type="range" min="13" max="20" /></label>
+              <label class="check"><input v-model="prefs.use24" type="checkbox" /> <span>24-hour time</span></label>
+            </div>
 
-    <label class="check"><input v-model="prefs.sfx" type="checkbox" /> <span>Sound effects (button blips, level-up and success sounds)</span></label>
-    <template v-if="prefs.sfx">
-      <label class="inline">Volume <input v-model.number="prefs.sfxVolume" type="range" min="0.05" max="1" step="0.05" aria-label="Sound effects volume" /></label>
-      <button type="button" @click="sfx.success()">Test sound</button>
-    </template>
+            <details class="extras">
+              <summary>Fun extras</summary>
+              <div class="field">
+                <span class="field-label">Animated background</span>
+                <div class="scenes" role="group" aria-label="Animated background">
+                  <button v-for="s in SCENES" :key="s.id || 'none'" type="button" class="scene-btn" :class="{ on: (prefs.scene || '') === s.id }"
+                    :aria-pressed="(prefs.scene || '') === s.id" @click="prefs.scene = s.id">
+                    <span aria-hidden="true">{{ s.icon }}</span> {{ s.name }}
+                  </button>
+                </div>
+                <p v-if="prefs.scene" class="muted small">A chosen scene replaces the background image below.</p>
+              </div>
 
-    <label><Icon name="image" :size="14" /> Background image</label>
-    <input type="file" accept="image/*" aria-label="Choose a background image" @change="onImage" />
-    <p v-if="imageError" class="notice err" role="alert"><Icon name="alert" :size="16" /> {{ imageError }}</p>
-    <template v-if="prefs.bgImage">
-      <label class="inline">Dim <input v-model.number="prefs.bgDim" type="range" min="0" max="0.9" step="0.05" /></label>
-      <button @click="prefs.bgImage = ''">Remove image</button>
-    </template>
+              <div class="field">
+                <label class="check"><input v-model="prefs.sfx" type="checkbox" /> <span>Sound effects</span></label>
+                <template v-if="prefs.sfx">
+                  <label class="inline">Volume <input v-model.number="prefs.sfxVolume" type="range" min="0.05" max="1" step="0.05" aria-label="Sound effects volume" /></label>
+                  <button type="button" @click="sfx.success()">Test sound</button>
+                </template>
+                <label class="check"><input v-model="prefs.fun" type="checkbox" /> <span>Game style (chunky buttons and confetti)</span></label>
+              </div>
 
-    <label class="inline">Text size <input v-model.number="prefs.fontSize" type="range" min="13" max="20" /></label>
-    <label class="check"><input v-model="prefs.use24" type="checkbox" /> <span>24-hour time</span></label>
-    <label class="check"><input v-model="prefs.fun" type="checkbox" /> <span>Game style (chunky buttons, progress bar, confetti)</span></label>
+              <div class="field">
+                <span class="field-label">Background image</span>
+                <input type="file" accept="image/*" aria-label="Choose a background image" @change="onImage" />
+                <p v-if="imageError" class="notice err" role="alert"><Icon name="alert" :size="16" /> {{ imageError }}</p>
+                <template v-if="prefs.bgImage">
+                  <label class="inline">Dim <input v-model.number="prefs.bgDim" type="range" min="0" max="0.9" step="0.05" /></label>
+                  <button type="button" @click="prefs.bgImage = ''">Remove image</button>
+                </template>
+              </div>
+            </details>
 
-    <div class="actions">
-      <button type="button" @click="resetSettings(); showToast('Appearance reset.')">Reset appearance only</button>
-      <button type="button" class="danger" @click="emit('clear')"><Icon name="trash" :size="16" /> Reset everything on this device</button>
-    </div>
-    </div>
+            <div class="modal-actions">
+              <button type="button" @click="resetSettings(); showToast('Appearance reset.')">Reset appearance</button>
+              <button type="button" class="danger" @click="emit('clear')"><Icon name="trash" :size="16" /> Reset everything on this device</button>
+            </div>
+          </div>
 
-    <div v-show="tab === 'message'" id="pane-message" role="tabpanel" aria-labelledby="tab-message">
-    <h3>Message template</h3>
-    <label>Title ({me} = your first name, {day} = Today or the weekday)
-      <textarea rows="2" :value="tpl('title')" @input="setTpl('title', $event.target.value)" />
-    </label>
-    <label>Closing line (optional)
-      <textarea rows="2" :value="tpl('closing')" @input="setTpl('closing', $event.target.value)" />
-    </label>
-    <label>Name used for {me} (defaults to your first name)
-      <input type="text" :value="tpl('signature')" @input="setTpl('signature', $event.target.value)" />
-    </label>
+          <!-- Your account -->
+          <div v-show="tab === 'account'" id="pane-account" role="tabpanel" aria-labelledby="tab-account" class="pane">
+            <div class="field me-card">
+              <span class="avatar" aria-hidden="true">{{ (state.profile?.name || '?').slice(0, 1) }}</span>
+              <div>
+                <b>{{ niceName(state.profile?.name || '') }}</b>
+                <small class="muted">{{ ROLES[state.profile?.role] || '' }} · Student ID {{ state.profile?.studentId }}</small>
+              </div>
+            </div>
 
-    </div>
+            <form class="field" @submit.prevent="saveName">
+              <label for="set-name" class="field-label">Change your name</label>
+              <input id="set-name" v-model="newName" type="text" autocomplete="name" />
+              <p class="muted small">Write it as it is in the schedule, so FreeVer can find your duty days.</p>
+              <div class="modal-actions inline-actions"><button class="primary" :disabled="!nameChanged || nameBusy">Save name</button></div>
+              <p v-if="nameMsg.text" class="notice small" :class="{ err: !nameMsg.ok }" :role="nameMsg.ok ? 'status' : 'alert'">{{ nameMsg.text }}</p>
+            </form>
 
-    <div v-show="tab === 'account'" id="pane-account" role="tabpanel" aria-labelledby="tab-account">
-    <h3>Account</h3>
-    <form @submit.prevent="savePassword">
-      <label>Change your password
-        <input v-model="pw" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" />
-      </label>
-      <div class="actions tight"><button class="primary" :disabled="pw.length < 8">Change password</button></div>
-      <p v-if="pwMsg.text" class="notice small" :class="{ err: !pwMsg.ok }" :role="pwMsg.ok ? 'status' : 'alert'">{{ pwMsg.text }}</p>
-    </form>
+            <form class="field admin-field" @submit.prevent="savePassword">
+              <label for="set-pw" class="field-label">Change your password</label>
+              <input id="set-pw" v-model="pw" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" />
+              <div class="modal-actions inline-actions"><button class="primary" :disabled="pw.length < 8">Change password</button></div>
+              <p v-if="pwMsg.text" class="notice small" :class="{ err: !pwMsg.ok }" :role="pwMsg.ok ? 'status' : 'alert'">{{ pwMsg.text }}</p>
+            </form>
+          </div>
 
-    <template v-if="isAdmin()">
-      <h3>Help a student who forgot their password</h3>
-      <form @submit.prevent="resetStudent">
-        <label>Student ID or S.A name
-          <input v-model="target" type="text" autocomplete="off" />
-        </label>
-        <label>Temporary password
-          <input v-model="tempPw" type="text" autocomplete="off" minlength="8" placeholder="At least 8 characters" />
-        </label>
-        <div class="actions tight"><button class="primary" :disabled="!target.trim() || tempPw.length < 8">Set temporary password</button></div>
-        <p v-if="resetMsg.text" class="notice small" :class="{ err: !resetMsg.ok }" :role="resetMsg.ok ? 'status' : 'alert'">{{ resetMsg.text }}</p>
-      </form>
-    </template>
+          <!-- Accounts (admin only) -->
+          <div v-if="isAdmin()" v-show="tab === 'people'" id="pane-people" role="tabpanel" aria-labelledby="tab-people" class="pane">
+            <form class="field" @submit.prevent="submitAccount">
+              <span class="field-label">Create an account</span>
+              <div class="seggroup" role="group" aria-label="Role">
+                <button v-for="r in ROLE_CHOICES" :key="r[0]" type="button" class="seg" :class="{ on: form.role === r[0] }" :aria-pressed="form.role === r[0]" @click="form.role = r[0]">{{ r[1] }}</button>
+              </div>
+              <p class="muted small">{{ form.role === 'sa' ? 'Can only send requests. Starts with 3 tries.' : 'Unlimited tries and can import the schedules, but cannot create accounts.' }}</p>
+              <label for="new-sid" class="sub-label">Student ID</label>
+              <input id="new-sid" v-model="form.studentId" type="text" autocomplete="off" placeholder="e.g. 2024-00123" />
+              <label for="new-name" class="sub-label">Full name</label>
+              <input id="new-name" v-model="form.name" type="text" autocomplete="off" list="new-names" placeholder="As written in the schedule" />
+              <datalist id="new-names"><option v-for="n in scheduleNames" :key="n" :value="n" /></datalist>
+              <label for="new-pw" class="sub-label">Temporary password</label>
+              <input id="new-pw" v-model="form.password" type="text" autocomplete="off" placeholder="At least 8 characters" />
+              <div class="modal-actions inline-actions"><button class="primary" :disabled="!formReady || creating">{{ creating ? 'Creating…' : 'Create account' }}</button></div>
+              <p v-if="createMsg.text" class="notice small err" role="alert">{{ createMsg.text }}</p>
+            </form>
 
-    </div>
+            <div class="field admin-field">
+              <div class="row between">
+                <span class="field-label">People</span>
+                <button type="button" class="icon-btn" aria-label="Refresh the list" :disabled="loadingPeople" @click="loadPeople"><Icon name="refresh" :size="16" /></button>
+              </div>
+              <p v-if="peopleError" class="notice small err" role="alert">{{ peopleError }}</p>
+              <p v-else-if="loadingPeople && !people.length" class="muted small">Loading…</p>
+              <ul class="people">
+                <li v-for="p in people" :key="p.id" class="person-row">
+                  <div class="person-main">
+                    <b>{{ niceName(p.name) }}</b>
+                    <small class="muted">{{ ROLES[p.role] }} · {{ p.studentId }}</small>
+                  </div>
+                  <template v-if="p.role === 'sa'">
+                    <span class="tries-chip" :class="{ none: p.tries === 0 }">{{ p.tries }} {{ p.tries === 1 ? 'try' : 'tries' }} left</span>
+                    <div class="add-tries">
+                      <input v-model="addBy[p.id]" type="number" min="1" max="200" inputmode="numeric" :placeholder="'5'" :aria-label="`Tries to add for ${niceName(p.name)}`" />
+                      <button type="button" @click="giveTries(p)">Add · ₱{{ amount(p) * TRY_FEE }}</button>
+                    </div>
+                  </template>
+                  <span v-else class="tries-chip unlimited">Unlimited</span>
+                </li>
+              </ul>
+              <p class="muted small">Each extra try costs ₱{{ TRY_FEE }}. Add them after you have received the payment.</p>
+            </div>
+
+            <form class="field admin-field" @submit.prevent="resetStudent">
+              <span class="field-label">Help someone who forgot their password</span>
+              <label for="set-target" class="sub-label">Student ID or name</label>
+              <input id="set-target" v-model="target" type="text" autocomplete="off" />
+              <label for="set-temp" class="sub-label">Temporary password</label>
+              <input id="set-temp" v-model="tempPw" type="text" autocomplete="off" minlength="8" placeholder="At least 8 characters" />
+              <div class="modal-actions inline-actions"><button class="primary" :disabled="!target.trim() || tempPw.length < 8">Set temporary password</button></div>
+              <p v-if="resetMsg.text" class="notice small" :class="{ err: !resetMsg.ok }" :role="resetMsg.ok ? 'status' : 'alert'">{{ resetMsg.text }}</p>
+            </form>
+          </div>
+        </div>
       </div>
     </div>
-  </aside>
+  </Transition>
 </template>

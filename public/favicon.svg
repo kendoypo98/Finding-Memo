@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#3b82f6"/>
-      <stop offset="1" stop-color="#1d4ed8"/>
+    <linearGradient id="fv" x1="6" y1="2" x2="58" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#5b4cf0"/>
+      <stop offset="1" stop-color="#1b1464"/>
     </linearGradient>
   </defs>
-  <rect width="64" height="64" rx="14" fill="url(#g)"/>
-  <g fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M18 24h26"/><path d="M38 16l8 8-8 8"/>
-    <path d="M46 42H20"/><path d="M26 34l-8 8 8 8"/>
-  </g>
+  <rect width="64" height="64" rx="16" fill="url(#fv)"/>
+  <!-- an F made of three schedule bars: the amber one is the shift being covered -->
+  <rect x="17" y="15" width="31" height="9" rx="4.5" fill="#fff"/>
+  <rect x="17" y="28" width="23" height="9" rx="4.5" fill="#ffc83d"/>
+  <rect x="17" y="41" width="12" height="9" rx="4.5" fill="#fff" fill-opacity=".92"/>
 </svg>

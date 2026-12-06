@@ -132,13 +132,13 @@ Deno.serve(async (req) => {
 
   // Rate limits are counted in the database, so they hold across every function instance.
   // Reading a laboratory picture is open to every signed-in student (ai_gate_user, 005_user_lab_scan.sql);
-  // reading the S.A schedule and checking it are admin only (ai_gate, 003_hardening.sql).
+  // reading the S.A schedule and checking it are for the admin and supervisors (ai_gate, updated in 006_roles_tries_accounts.sql).
   const studentScan = body.action === 'labs';
   const { data: gate, error: gateError } = studentScan
     ? await supabase.rpc('ai_gate_user', { per_minute: 4, per_hour: 30 })
     : await supabase.rpc('ai_gate', { per_minute: LIMIT_PER_MIN });
   if (gateError) return json({ error: 'AI access is not set up yet. Run the SQL files in supabase/migrations (003 and 005).' }, 500);
-  if (gate === 'forbidden') return json({ error: studentScan ? 'Please log in.' : 'Only the admin can use the AI tools.' }, 403);
+  if (gate === 'forbidden') return json({ error: studentScan ? 'Please log in.' : 'Only the admin or a supervisor can use the AI tools.' }, 403);
   if (gate === 'limited') return json({ error: 'Too many requests. Wait a minute.' }, 429);
 
   const key = Deno.env.get('GEMINI_API_KEY');

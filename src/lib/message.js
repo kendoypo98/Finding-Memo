@@ -1,5 +1,4 @@
-import { DAY_NAMES, DAYS, fmtShort, niceName } from './schedule.js';
-import { pieceKey, isOvertime } from './reliever.js';
+import { DAY_NAMES, fmtShort, niceName } from './schedule.js';
 
 export const DEFAULT_TEMPLATE = {
   title: "@{me}'s Temporary Relievers for {day}",
@@ -31,38 +30,16 @@ export function mentionNames(fullNames) {
 }
 
 /**
- * The Messenger post: a title per day, then each laboratory room with hourly "7:00am - 8:00am — @Name" lines.
- * Back-to-back hours with the same person are joined into one line.
+ * The Messenger post for one request: a title, the room, then "9:00am - 12:00nn — @Name" for each stretch.
+ * A stretch nobody can cover says "No available S.A".
  */
-export function buildMessage({ me, pieces, assignments, dates, tpl, use24, model, today = isoOf(new Date()) }) {
+export function buildMessage({ me, room, day, date, segments, tpl, use24, today = isoOf(new Date()) }) {
   const t = { ...DEFAULT_TEMPLATE, ...tpl };
-  const people = (model?.sas || []);
-  const nameOf = mentionNames([me.name, ...pieces.map((p) => assignments[pieceKey(p)])]);
-  const lines = [];
-
-  for (const day of DAYS) {
-    const dayPieces = pieces.filter((p) => p.day === day);
-    if (!dayPieces.length) continue;
-    const dayWord = dates[day] && dates[day] === today ? 'Today' : DAY_NAMES[day];
-    if (lines.length) lines.push('');
-    lines.push(t.title.replace('{me}', t.signature || nameOf[me.name]).replace('{day}', dayWord));
-
-    const labs = [...new Set(dayPieces.map((p) => p.lab))];
-    for (const lab of labs) {
-      lines.push('', `(${lab})`);
-      const rows = [];
-      for (const p of dayPieces.filter((x) => x.lab === lab)) {
-        const who = assignments[pieceKey(p)] || null;
-        const ot = !!who && isOvertime(people.find((s) => s.name === who) || { shifts: [] }, p);
-        const last = rows[rows.length - 1];
-        if (last && last.who === who && last.ot === ot && last.end === p.start) last.end = p.end;
-        else rows.push({ start: p.start, end: p.end, who, ot });
-      }
-      for (const r of rows) {
-        const mention = r.who ? `@${nameOf[r.who]}${r.ot ? ' (OT)' : ''}` : 'TBD';
-        lines.push(`${fmtShort(r.start, use24)} - ${fmtShort(r.end, use24)} — ${mention}`);
-      }
-    }
+  const nameOf = mentionNames([me, ...segments.map((s) => s.name)]);
+  const dayWord = date && date === today ? 'Today' : DAY_NAMES[day];
+  const lines = [t.title.replace('{me}', t.signature || nameOf[me]).replace('{day}', dayWord), '', `(${room})`];
+  for (const s of segments) {
+    lines.push(`${fmtShort(s.start, use24)} - ${fmtShort(s.end, use24)} — ${s.name ? '@' + nameOf[s.name] : 'No available S.A'}`);
   }
   if (t.closing) lines.push('', t.closing);
   return lines.join('\n');

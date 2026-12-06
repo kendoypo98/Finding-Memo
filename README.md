@@ -6,7 +6,7 @@ Stack: Vue 3 + Vite + Tailwind CSS (static site) and **Supabase** (database, log
 
 ## 1. Set up Supabase (free)
 1. Create a project at https://supabase.com.
-2. **SQL editor**: paste and run `supabase/migrations/001_init.sql`, then `002_labs.sql` (laboratory schedule), then `003_hardening.sql` (security, clear sign-up errors, password reset), then `004_open_signup.sql` (anyone may create an account), then `005_user_lab_scan.sql` (students can scan a laboratory picture). Run all five in order; each is safe to run twice.
+2. **SQL editor**: paste and run `supabase/migrations/001_init.sql`, then `002_labs.sql` (laboratory schedule), then `003_hardening.sql` (security, clear sign-up errors, password reset), then `004_open_signup.sql`, then `005_user_lab_scan.sql`, then **`006_roles_tries_accounts.sql`** (roles, tries and admin-only account creation). Run all six in order; each is safe to run twice. **Run 006 before you publish the new version of the site.** Keep "Allow new users to sign up" switched **on** in Supabase: the database itself refuses every sign-up that does not carry an invite from the admin.
    **Before you publish the site**, set the admin setup code so a stranger cannot become the admin:
    ```sql
    insert into public.app_config (id, admin_code) values (1, 'choose-a-long-secret')
@@ -40,30 +40,46 @@ npm test           # unit tests for the schedule, reliever and message logic
 Tip: if the project lives in a OneDrive/Dropbox folder, exclude `node_modules` from syncing. A half-synced `node_modules` causes confusing build errors such as "Could not resolve './lib/websocket-factory'"; delete `node_modules` and run `npm install` again to fix it.
 
 ## 3. First use
-- **The first account created becomes the admin**, so create yours first. If you set an admin setup code (step 1), the Create account form asks for it on that first account only.
-- **Admin, once:** import the S.A schedule (ITO DEPARTMENT sheet: yellow = duty, blue = class) and press **Save to database**. Then choose the **Laboratory Schedule picture**: FreeVer reads every room and its open hours automatically (needs the AI function, step 5). Check the table, make sure each row has a room name (for example `5501`), and press **Save laboratory schedule**.
-- **Every S.A** can also scan their own laboratory schedule picture on the "You" step (kept on their device only). FreeVer shows how the laboratory hours overlap their duty before generating.
-- **Every S.A:** register with your **Student ID** and **S.A name** (it must match the schedule), log in, pick the day(s) Monday-Saturday, and FreeVer compares each room's open hours with everyone's schedule. Relievers are chosen only from students who are **on duty (yellow) and not in class (blue)** at that hour, rotating the names. **White cells are non-working hours:** nobody is assigned from white automatically. In the review screen you can still pick an off-duty student by hand (Change > off-duty students), but only after confirming the supervisor approved it; the message then marks them **(OT)**.
-- Review the list (Leave/Absent re-picks the hour automatically; Change lets you choose anyone), then copy the message, which looks like this:
+- **The first account created becomes the admin.** While the database has no account, the login page shows a one-time "Set up FreeVer" form (it asks for the admin setup code if you set one in step 1). After that nobody can sign up on their own: **the admin creates every account** in Settings > Accounts.
+- **Roles**
+  | Role | Can do |
+  |---|---|
+  | Admin | Everything: create accounts (student assistant or supervisor), add tries, reset passwords, import the schedules, unlimited requests |
+  | Supervisor | Unlimited requests and can import the schedules. Cannot create accounts or add tries |
+  | Student assistant | Request only. Starts with **3 tries**; one try is spent each time they press **Find relievers** (Try another, Can't make it and Change are free) |
+- **Tries:** counted in the database, so a student cannot reset them in the browser. When they run out, the Request page says so and the admin adds more in Settings > Accounts. Each extra try costs **₱5**: the admin collects it and then adds the tries (every top-up is recorded in the `try_topups` table with the pesos). Existing student accounts start with 3 tries when you run 006.
+- **Settings:** everyone has Appearance and Account (change your name, change your password). Only the admin also has **Accounts**: create an account (Student ID, full name, temporary password, role), see everybody with their tries, add tries, and help someone who forgot their password. Names are saved with the spelling of the schedule when they match it.
+- **Admin, once:** import the S.A schedule (ITO DEPARTMENT sheet: yellow = duty, blue = class, white = not working; each block's room number and its pair of names are read) and press **Save to database**. Then choose the **room assignment Excel file** (the one with a `ROOM | TIME | MON | TUES ...` table per room): FreeVer reads when each room has a class, shows how many rooms and class times it found, and warns about rooms of the S.A schedule that the file does not contain. Press **Save room schedule**. No AI is needed for this.
+- **Who sees what:** students see only **Request**. The admin also sees **Import**. On a computer the menu is a sidebar that can shrink to icons; on a phone it is a slim top bar (admins also get a Request / Import tab bar). Signing out and resetting settings ask first, in a popup.
+- **Finding a reliever** (two steps):
+  1. **Request:** choose who needs a reliever (students are pre-selected as themselves; the admin can search anyone), the date, the hours (tap one of their duty blocks or type the times) and the room (filled in from the schedule). The class times of that room are shown. Optionally cover only the times the room has a class.
+  2. **Relievers:** a bar and one card per stretch show who covers what, then the message to copy.
+- **How a reliever is chosen:**
+  - Blue (class) can never relieve anyone.
+  - The two S.A of a room cover for each other while one is in class. A student can leave their own room **only while their partner is also on duty and not in class** (the two overlap). A student without a partner, or whose partner is absent, is not available.
+  - The requester's own partner is never suggested (they are already in that room), and both students of one room are never sent out at the same time.
+  - The fewest people possible: whoever stays free the longest from the first uncovered minute goes first, then the next person fills the rest. A stretch nobody can cover says **No available S.A**.
+  - **Change** lists everyone who could take that whole stretch, **Can't make it** removes a person (leave/absent) and finds someone else, **Try another suggestion** tries different people first.
+- The message looks like this:
   ```
   @LJ's Temporary Relievers for Today
 
-  (5501)
-  7:00am - 8:00am — @Angelica
-  8:00am - 9:00am — @Marianne
-  9:00am - 10:00am — @Andrei (OT)
+  (2309)
+  9:00am - 12:00nn — @Angelica
+  12:00nn - 2:00pm — No available S.A
   ```
   You can change the title and closing line in Settings > Message.
-- Column order: by default the **first name of each pair is the right column**. Untick the box on the import screen to read it the other way. In the review screen each reliever has a "Columns look swapped?" link for a single block (this change is only for your session).
+- Column order: by default the **first name of each pair is the left column** (the second name is the right one), as in the department sheet. Tick the box on the import screen to read it the other way.
 
 ## Privacy and security notes
-- Names of other students are never listed: you only see your own name and the relievers you pick.
+- Students never get a list of other students' names: you see your own name, a name you type in full, and the relievers suggested. Only the admin can search all names.
 - Database access is limited by row level security: any logged-in S.A can *read* the schedule (needed to work out who is free); only the admin can change it. The schedule data is therefore visible to logged-in users who inspect network traffic.
 - The AI function is for the **admin only**, limits image size, and limits requests per minute (counted in the database, so it holds across server instances). Schedule checks send students as S1, S2... (no names).
 - **Keep `supabase/.env` out of synced/shared folders** and never commit it. It only needs `GEMINI_API_KEY`; remove `SUPABASE_SECRET_KEY` from it (nothing uses it) and rotate any key that was ever shared. Optional: set the `GEMINI_MODEL` secret (default `gemini-2.5-flash`) if Google renames or retires the model.
 - **Forgot password?** The admin opens Settings > "Help a student who forgot their password" and sets a temporary password. Students can change their own password in Settings.
 - Default look: the Halloween animated background with sound effects on (browsers only play sound after the first click). Both can be changed in Settings > Appearance.
-- Sign-in does not reveal whether a Student ID or name exists. Registration still has to say when an ID or name is already taken.
+- Sign-in does not reveal whether a Student ID or name exists. Creating an account (admin only) says when an ID or name is already taken.
+- Account creation is enforced in the database: the admin's request creates a one-time invite (valid 10 minutes), and the sign-up trigger only accepts a new account that carries it. The role comes from the invite, never from what the browser sends.
 - A Content-Security-Policy is added to the production build. Dependencies: `npm audit` reports 0 vulnerabilities (SheetJS is installed from cdn.sheetjs.com, the patched source).
 
 ## Deploy free

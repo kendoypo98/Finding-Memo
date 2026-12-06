@@ -1,16 +1,23 @@
-import { supabase } from './supabase.js';
+import { supabase, isolatedClient } from './supabase.js';
 
 const BAD_LOGIN = 'Wrong Student ID / S.A name or password.';
 
-/** Current account {id, name, studentId, role} or null. */
+export const ROLES = { admin: 'Admin', supervisor: 'Supervisor', sa: 'Student assistant' };
+
+/** Current account {id, name, studentId, role, tries} or null. tries is the number of tries left; null = unlimited. */
 export async function getProfile() {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) return null;
-  const { data, error } = await supabase
-    .from('profiles').select('sa_name, student_id, role').eq('id', session.user.id).maybeSingle();
+  let { data, error } = await supabase
+    .from('profiles').select('sa_name, student_id, role, tries_left').eq('id', session.user.id).maybeSingle();
+  if (error && /tries_left/i.test(error.message || '')) {
+    // the roles update (supabase/migrations/006) has not been run yet: keep working the old way
+    ({ data, error } = await supabase.from('profiles').select('sa_name, student_id, role').eq('id', session.user.id).maybeSingle());
+  }
   if (error) throw new Error(error.message || 'Could not load your profile.'); // a network problem is not a logout
   if (!data) return null;
-  return { id: session.user.id, name: data.sa_name, studentId: data.student_id, role: data.role };
+  const unlimited = data.role !== 'sa';
+  return { id: session.user.id, name: data.sa_name, studentId: data.student_id, role: data.role, tries: unlimited ? null : (data.tries_left ?? 3) };
 }
 
 const REGISTRATION_PROBLEMS = {
@@ -26,7 +33,8 @@ export async function needsSetup() {
   return !error && data === true;
 }
 
-export async function register(studentId, saName, password, adminCode = '') {
+/** First run only: while no account exists the first one becomes the admin. Everyone else is created by the admin (createAccount). */
+export async function setupAdmin(studentId, saName, password, adminCode = '') {
   const sid = studentId.trim();
   const name = saName.trim().replace(/\s+/g, ' ');
   if (!/^[A-Za-z0-9-]{3,20}$/.test(sid)) throw new Error('Student ID: 3-20 letters, numbers or dashes.');
@@ -79,4 +87,61 @@ export async function changePassword(password) {
 export async function resetPasswordFor(target, password) {
   const { error } = await supabase.rpc('admin_reset_password', { target: target.trim(), new_password: password });
   if (error) throw new Error(error.message);
+}
+
+
+// ----- accounts (admin) -----
+
+/**
+ * Admin creates an account. The database hands out a one-time invite (admin only) and only accepts a new account
+ * that carries it, so nobody else can sign up even by calling the API directly.
+ */
+export async function createAccount({ studentId, name, role, password }) {
+  const sid = studentId.trim();
+  const nm = name.trim().replace(/\s+/g, ' ');
+  if (!/^[A-Za-z0-9-]{3,20}$/.test(sid)) throw new Error('Student ID: 3-20 letters, numbers or dashes.');
+  if (nm.length < 3) throw new Error('Enter the full name.');
+  if (password.length < 8) throw new Error('The password must be at least 8 characters.');
+  if (!['sa', 'supervisor'].includes(role)) throw new Error('Choose Student assistant or Supervisor.');
+
+  const { data: invite, error: inviteError } = await supabase.rpc('admin_create_invite', { sid, nm, r: role });
+  if (inviteError) throw new Error(inviteError.message);
+
+  const email = `${crypto.randomUUID()}@freever.app`;
+  const { error } = await isolatedClient().auth.signUp({
+    email, password, options: { data: { student_id: sid, sa_name: invite.name, invite: invite.code } },
+  });
+  if (error) {
+    if (/database error/i.test(error.message || '')) throw new Error('The account could not be created. Run the latest database update (supabase/migrations/006) and try again.');
+    throw new Error(error.message);
+  }
+  return { name: invite.name, role };
+}
+
+/** Everyone, for the admin's People list. */
+export async function listAccounts() {
+  const { data, error } = await supabase.from('profiles').select('id, student_id, sa_name, role, tries_left, created_at').order('sa_name');
+  if (error) throw new Error(error.message);
+  return data.map((r) => ({ id: r.id, studentId: r.student_id, name: r.sa_name, role: r.role, tries: r.role === 'sa' ? r.tries_left : null }));
+}
+
+/** Admin adds tries to a student assistant (5 pesos each, collected by the admin). Returns the new total. */
+export async function addTries(id, amount) {
+  const { data, error } = await supabase.rpc('add_tries', { target: id, amount });
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+/** Spends one try. Returns the tries left (null = unlimited). Throws 'no_tries' when none are left. */
+export async function useTry() {
+  const { data, error } = await supabase.rpc('use_try');
+  if (error) throw new Error(/no_tries/.test(error.message || '') ? 'no_tries' : error.message);
+  return data < 0 ? null : data;
+}
+
+/** Signed-in user changes their own name. Returns the name as saved (the schedule's spelling when it matches). */
+export async function changeName(name) {
+  const { data, error } = await supabase.rpc('change_my_name', { new_name: name });
+  if (error) throw new Error(error.message);
+  return data;
 }

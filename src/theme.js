@@ -1,5 +1,5 @@
 export const PRESETS = [
-  { id: 'ocean', name: 'Ocean', accent: '#2563eb', light: { bg: '#f1f5fb', surface: '#ffffff' }, dark: { bg: '#0b1220', surface: '#131c2e' } },
+  { id: 'brand', name: 'FreeVer', accent: '#4338ca', light: { bg: '#f5f6fb', surface: '#ffffff' }, dark: { bg: '#0c0b22', surface: '#15143a' } },
   { id: 'forest', name: 'Forest', accent: '#15803d', light: { bg: '#f1f8f3', surface: '#ffffff' }, dark: { bg: '#0a150e', surface: '#112019' } },
   { id: 'sunset', name: 'Sunset', accent: '#c2410c', light: { bg: '#fdf5ef', surface: '#ffffff' }, dark: { bg: '#18100b', surface: '#241913' } },
   { id: 'grape', name: 'Grape', accent: '#9333ea', light: { bg: '#f7f2fc', surface: '#ffffff' }, dark: { bg: '#130c1c', surface: '#1e1530' } },
@@ -19,18 +19,18 @@ export const SCENES = [
 
 export const DEFAULT_PREFS = {
   mode: 'system', // system | light | dark
-  preset: 'ocean',
-  accent: '#2563eb',
+  preset: 'brand',
+  accent: '#4338ca',
   useCustomAccent: false,
   bgImage: '',
   bgDim: 0.55,
   fontSize: 16,
   use24: false,
-  v: 2, // settings version: older saved settings get the new Halloween + sound defaults once
-  scene: 'halloween', // animated background: '' | valentine | christmas | halloween | pixel
-  sfx: true, // sound effects
+  v: 4, // settings version: older saved settings get the new brand defaults once
+  scene: '', // animated background (optional): '' | valentine | christmas | halloween | pixel
+  sfx: false, // sound effects
   sfxVolume: 0.4,
-  fun: true, // game style: chunky buttons, quest progress bar, confetti
+  fun: false, // game style (optional): chunky buttons, confetti
   tpl: {},
 };
 

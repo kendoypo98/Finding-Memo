@@ -4,7 +4,7 @@ import { normalizeDay, normalizeModel, parseRange, parseTime } from './schedule.
  * Raw cell values as a grid (rows[r][c], '' when empty). sheet_to_json would turn time-formatted
  * cells into Date objects in SheetJS 0.20, but the parsers need the plain day-fraction numbers.
  */
-function sheetRows(XLSX, ws) {
+export function sheetRows(XLSX, ws) {
   const range = XLSX.utils.decode_range(ws['!ref'] || 'A1');
   const rows = [];
   for (let r = 0; r <= range.e.r; r++) {
@@ -126,6 +126,13 @@ function parseLong(rows) {
   return { sas: [...sas.values()] };
 }
 
+/** The room label at the start of a block ("1106", "AB COMM LAB"); notes such as "RELIEVER:" are not rooms. */
+export function cleanRoom(v) {
+  const t = String(v ?? '').replace(/\s+/g, ' ').trim();
+  if (!t || t.length > 24 || /reliever|student assistant|duty hours|supervisor/i.test(t)) return '';
+  return t;
+}
+
 const YELLOW = [255, 255, 0]; // duty
 const BLUE = [0, 112, 192]; // class hours
 
@@ -172,7 +179,7 @@ function parseColorBlocks(XLSX, ws, firstIsRight) {
     if (c0 < 0 || dr < 1) return;
     const names = String(rows[dr - 1][c0] ?? '').split('/').map((s) => s.trim().replace(/\s+/g, ' ')).filter(Boolean);
     if (!names.length) return;
-    const office = String(rows[dr - 1][0] ?? '').trim().replace(/^\d+$/, '');
+    const office = cleanRoom(rows[dr - 1][0]);
     const days = {};
     for (let c = c0; c < row.length; c++) {
       const d = String(row[c]).trim() ? normalizeDay(row[c]) : null;
@@ -218,7 +225,7 @@ function parseColorBlocks(XLSX, ws, firstIsRight) {
  * Parse xlsx/xls/csv ArrayBuffer into the normalized model.
  * For the colour-coded duty grid only the ITO DEPARTMENT sheet is read.
  */
-export async function parseSpreadsheet(buffer, { firstIsRight = true } = {}) {
+export async function parseSpreadsheet(buffer, { firstIsRight = false } = {}) {
   const XLSX = await import('xlsx'); // loaded on demand: it is by far the largest dependency
   // raw: keep CSV cells as text so "1-5" is not turned into a date; cellStyles: read yellow/blue fills
   const wb = XLSX.read(buffer, { type: 'array', raw: true, cellStyles: true, cellDates: false });

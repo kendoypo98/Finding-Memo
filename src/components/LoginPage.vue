@@ -2,20 +2,21 @@
 import { ref, computed, onMounted } from 'vue';
 import Icon from './Icon.vue';
 import FloatField from './FloatField.vue';
-import { login, register, needsSetup } from '../lib/auth.js';
+import { login, setupAdmin, needsSetup } from '../lib/auth.js';
 import { configured } from '../lib/supabase.js';
 import { state, enter } from '../store.js';
 
 const BASE = import.meta.env.BASE_URL;
 
-const mode = ref(state.view === 'register' ? 'register' : 'login');
-const isLogin = computed(() => mode.value === 'login');
 const identifier = ref(''); // login: Student ID or S.A name
 const studentId = ref('');
 const saName = ref('');
 const password = ref('');
 const adminCode = ref('');
-const firstAccount = ref(false); // no account exists yet: this one becomes the admin
+// Nobody can sign up on their own: the admin creates every account. Only while no account exists at all,
+// this page offers a one-time setup form, and that first account becomes the admin.
+const firstAccount = ref(false);
+const setup = computed(() => firstAccount.value);
 onMounted(async () => { if (configured) firstAccount.value = await needsSetup(); });
 const showPw = ref(false);
 const error = ref('');
@@ -25,20 +26,15 @@ async function submit() {
   error.value = '';
   busy.value = true;
   try {
-    const profile = isLogin.value
-      ? await login(identifier.value, password.value)
-      : await register(studentId.value, saName.value, password.value, adminCode.value);
+    const profile = setup.value
+      ? await setupAdmin(studentId.value, saName.value, password.value, adminCode.value)
+      : await login(identifier.value, password.value);
     enter(profile);
   } catch (e) {
     error.value = e.message;
   } finally {
     busy.value = false;
   }
-}
-
-function setMode(m) {
-  mode.value = m;
-  error.value = '';
 }
 </script>
 
@@ -86,25 +82,9 @@ function setMode(m) {
         class="w-full max-w-[26rem] rounded-[1.75rem] border border-white/20 bg-[var(--surface)] p-6 shadow-2xl shadow-black/30 sm:p-8 lg:border-0 lg:p-0 lg:shadow-none"
         @submit.prevent="submit"
       >
-        <div class="mb-5 grid grid-cols-2 gap-1 rounded-xl bg-[var(--bg)] p-1" role="tablist" aria-label="Log in or create an account"
-          @keydown.left.prevent="setMode('login')" @keydown.right.prevent="setMode('register')">
-          <button
-            type="button" role="tab" :aria-selected="isLogin" :tabindex="isLogin ? 0 : -1"
-            class="!h-10 !rounded-lg !border-0 !shadow-none"
-            :class="isLogin ? '!bg-[var(--surface)] text-[var(--text)] !shadow' : 'bg-transparent text-[var(--muted)]'"
-            @click="setMode('login')"
-          >Log in</button>
-          <button
-            type="button" role="tab" :aria-selected="!isLogin" :tabindex="!isLogin ? 0 : -1"
-            class="!h-10 !rounded-lg !border-0 !shadow-none"
-            :class="!isLogin ? '!bg-[var(--surface)] text-[var(--text)] !shadow' : 'bg-transparent text-[var(--muted)]'"
-            @click="setMode('register')"
-          >Create account</button>
-        </div>
-
-        <h2 class="text-2xl font-bold tracking-tight">{{ isLogin ? 'Welcome back' : 'Join FreeVer' }}</h2>
+        <h2 class="text-2xl font-bold tracking-tight">{{ setup ? 'Set up FreeVer' : 'Welcome back' }}</h2>
         <p class="mb-5 mt-1 text-[var(--muted)]">
-          {{ isLogin ? 'Log in to find your reliever.' : 'Use your Student ID and your S.A name.' }}
+          {{ setup ? 'No account exists yet. This first account becomes the admin.' : 'Log in to find your reliever.' }}
         </p>
 
         <p v-if="!configured" class="notice err mb-4">
@@ -112,7 +92,7 @@ function setMode(m) {
         </p>
 
         <div class="grid gap-4">
-          <FloatField v-if="isLogin" v-model="identifier" label="Student ID or S.A name" icon="user"
+          <FloatField v-if="!setup" v-model="identifier" label="Student ID or S.A name" icon="user"
             placeholder="e.g. 2024-00123 or Juan Dela Cruz" autocomplete="username" enterkeyhint="next" :error="!!error" />
 
           <template v-else>
@@ -120,14 +100,14 @@ function setMode(m) {
               enterkeyhint="next" />
             <FloatField v-model="saName" label="S.A name" icon="users" placeholder="e.g. Juan Dela Cruz"
               autocomplete="name" enterkeyhint="next" hint="Type it as written in the schedule so your duty days are found." />
-            <FloatField v-if="firstAccount" v-model="adminCode" label="Admin setup code" icon="lock" type="password"
-              autocomplete="off" enterkeyhint="next" hint="You are the first user, so this account becomes the admin. Use the setup code from your database setup." />
+            <FloatField v-model="adminCode" label="Admin setup code" icon="lock" type="password"
+              autocomplete="off" enterkeyhint="next" hint="Use the setup code from your database setup. Leave it empty if you did not set one." />
           </template>
 
           <FloatField v-model="password" label="Password" icon="lock" :type="showPw ? 'text' : 'password'"
-            :placeholder="isLogin ? 'Your password' : 'At least 8 characters'"
-            :autocomplete="isLogin ? 'current-password' : 'new-password'" :minlength="isLogin ? undefined : 8"
-            enterkeyhint="go" :error="!!error && isLogin">
+            :placeholder="setup ? 'At least 8 characters' : 'Your password'"
+            :autocomplete="setup ? 'new-password' : 'current-password'" :minlength="setup ? 8 : undefined"
+            enterkeyhint="go" :error="!!error && !setup">
             <template #end>
               <button type="button" class="icon-btn !p-1.5" :aria-label="showPw ? 'Hide password' : 'Show password'" @click="showPw = !showPw">
                 <Icon :name="showPw ? 'eyeoff' : 'eye'" :size="18" />
@@ -145,17 +125,14 @@ function setMode(m) {
             <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="3" opacity=".25" />
             <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
           </svg>
-          {{ busy ? 'Please wait' : isLogin ? 'Log in' : 'Create account' }}
+          {{ busy ? 'Please wait' : setup ? 'Create the admin account' : 'Log in' }}
           <Icon v-if="!busy" name="right" :size="18" class="transition-transform duration-300 group-hover:translate-x-1" />
         </button>
 
-        <p class="mt-4 text-center text-sm text-[var(--muted)]">
-          {{ isLogin ? 'New to FreeVer?' : 'Already have an account?' }}
-          <button type="button" class="link !inline" @click="setMode(isLogin ? 'register' : 'login')">
-            {{ isLogin ? 'Create an account' : 'Log in' }}
-          </button>
+        <p v-if="!setup" class="mt-4 text-center text-sm text-[var(--muted)]">
+          No account yet? Ask the admin to create one for you.
         </p>
-        <p v-if="isLogin" class="mt-1 text-center text-xs text-[var(--muted)]">Forgot your password? Ask the admin to reset it for you.</p>
+        <p v-if="!setup" class="mt-1 text-center text-xs text-[var(--muted)]">Forgot your password? Ask the admin to reset it for you.</p>
       </form>
       <p class="text-center text-xs text-white/75 lg:hidden">Student Assistant reliever system &middot; your data stays private</p>
     </main>

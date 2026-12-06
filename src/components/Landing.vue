@@ -12,9 +12,9 @@ const FEATURES = [
   { icon: 'message', title: 'Messenger-ready', text: 'Get a clean, professional message with the dates, times and relievers. One click to copy.' },
 ];
 const STEPS = [
-  ['Log in', 'Use your Student ID or S.A name.'],
-  ['Pick days', 'Choose the duty days you need covered.'],
-  ['Review', 'Check the reliever for each time.'],
+  ['Log in', 'Use the Student ID and password the admin gave you.'],
+  ['Request', 'Choose the student, the day and the hours.'],
+  ['Review', 'Check who covers each stretch.'],
   ['Send', 'Copy the message to Messenger.'],
 ];
 
@@ -74,7 +74,7 @@ const vReveal = {
           <Icon :name="state.darkPre ? 'sun' : 'moon'" />
         </button>
         <button class="ghost whitespace-nowrap" @click="state.view = 'login'">Log in</button>
-        <button class="primary whitespace-nowrap !px-3 sm:!px-[.95rem]" @click="state.view = 'register'">Get started</button>
+        
       </div>
     </header>
 
@@ -91,10 +91,10 @@ const vReveal = {
           and writes the message you send on Messenger.
         </p>
         <div class="hero-cta">
-          <button class="primary lg w-full transition hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 sm:w-auto" @click="state.view = 'register'">
-            Create free account <Icon name="right" :size="16" />
+          <button class="primary lg w-full transition hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 sm:w-auto" @click="state.view = 'login'">
+            Log in <Icon name="right" :size="16" />
           </button>
-          <button class="lg w-full transition hover:-translate-y-0.5 active:translate-y-0 sm:w-auto" @click="state.view = 'login'">I have an account</button>
+          
         </div>
         <ul class="hero-points">
           <li><Icon name="check" :size="16" /> Free to use</li>
@@ -185,8 +185,8 @@ Monday ({{ demoLong }})
 
     <section v-reveal class="cta-band transition-all duration-700">
       <h2>Need someone to cover your duty?</h2>
-      <button class="primary lg transition hover:-translate-y-0.5 hover:shadow-lg" @click="state.view = 'register'">
-        Get started <Icon name="right" :size="16" />
+      <button class="primary lg transition hover:-translate-y-0.5 hover:shadow-lg" @click="state.view = 'login'">
+        Log in <Icon name="right" :size="16" />
       </button>
     </section>
 
