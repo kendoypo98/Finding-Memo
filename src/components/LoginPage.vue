@@ -53,7 +53,7 @@ async function submit() {
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-2.5">
           <img :src="`${BASE}favicon.svg`" alt="" width="36" height="36" class="rounded-lg" />
-          <span class="text-xl font-extrabold tracking-tight">FreeVer</span>
+          <span class="text-xl font-extrabold tracking-tight">Finding Memo</span>
         </div>
         <button
           class="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-1.5 text-sm font-medium text-white shadow-none hover:bg-white/20"
@@ -82,7 +82,7 @@ async function submit() {
         class="w-full max-w-[26rem] rounded-[1.75rem] border border-white/20 bg-[var(--surface)] p-6 shadow-2xl shadow-black/30 sm:p-8 lg:border-0 lg:p-0 lg:shadow-none"
         @submit.prevent="submit"
       >
-        <h2 class="text-2xl font-bold tracking-tight">{{ setup ? 'Set up FreeVer' : 'Welcome back' }}</h2>
+        <h2 class="text-2xl font-bold tracking-tight">{{ setup ? 'Set up Finding Memo' : 'Welcome back' }}</h2>
         <p class="mb-5 mt-1 text-[var(--muted)]">
           {{ setup ? 'No account exists yet. This first account becomes the admin.' : 'Log in to find your reliever.' }}
         </p>

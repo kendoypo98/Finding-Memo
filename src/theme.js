@@ -1,5 +1,5 @@
 export const PRESETS = [
-  { id: 'brand', name: 'FreeVer', accent: '#4338ca', light: { bg: '#f5f6fb', surface: '#ffffff' }, dark: { bg: '#0c0b22', surface: '#15143a' } },
+  { id: 'brand', name: 'Finding Memo', accent: '#4338ca', light: { bg: '#f5f6fb', surface: '#ffffff' }, dark: { bg: '#0c0b22', surface: '#15143a' } },
   { id: 'forest', name: 'Forest', accent: '#15803d', light: { bg: '#f1f8f3', surface: '#ffffff' }, dark: { bg: '#0a150e', surface: '#112019' } },
   { id: 'sunset', name: 'Sunset', accent: '#c2410c', light: { bg: '#fdf5ef', surface: '#ffffff' }, dark: { bg: '#18100b', surface: '#241913' } },
   { id: 'grape', name: 'Grape', accent: '#9333ea', light: { bg: '#f7f2fc', surface: '#ffffff' }, dark: { bg: '#130c1c', surface: '#1e1530' } },

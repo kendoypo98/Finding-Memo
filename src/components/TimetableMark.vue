@@ -1,5 +1,5 @@
 <script setup>
-// FreeVer's loading mark: three timetable blocks (class, duty, covered) that fill in one after another.
+// Finding Memo's loading mark: three timetable blocks (class, duty, covered) that fill in one after another.
 defineProps({ small: Boolean });
 </script>
 

@@ -6,7 +6,7 @@ import { state, toggleLandingDark } from '../store.js';
 const BASE = import.meta.env.BASE_URL;
 
 const FEATURES = [
-  { icon: 'upload', title: 'Import the schedule', text: 'The admin drops the S.A Excel file once. FreeVer reads the ITO Department sheet and keeps it for everyone.' },
+  { icon: 'upload', title: 'Import the schedule', text: 'The admin drops the S.A Excel file once. Finding Memo reads the ITO Department sheet and keeps it for everyone.' },
   { icon: 'clock', title: 'Knows who is free', text: 'Yellow is duty, blue is class, white is non-working time. Only students on duty and out of class are suggested; white is never forced to work without the supervisor approval.' },
   { icon: 'swap', title: 'Replaces automatically', text: 'Mark a reliever on leave or absent and the best free student assistant is picked for you.' },
   { icon: 'message', title: 'Messenger-ready', text: 'Get a clean, professional message with the dates, times and relievers. One click to copy.' },
@@ -67,7 +67,7 @@ const vReveal = {
     <header class="land-nav">
       <div class="brand">
         <img :src="`${BASE}favicon.svg`" alt="" width="32" height="32" />
-        <span class="wordmark">Free<span>Ver</span></span>
+        <span class="wordmark">Finding <span>Memo</span></span>
       </div>
       <div class="land-nav-right">
         <button class="icon-btn" aria-label="Toggle dark mode" @click="toggleLandingDark">
@@ -87,7 +87,7 @@ const vReveal = {
         <h1 class="quote" lang="tl">Kapag may kailangan ka, <em>mag pareliever ka.</em></h1>
         <p class="muted small -mt-2">Whenever you need cover, ask for a reliever.</p>
         <p class="lead">
-          FreeVer finds a fellow Student Assistant who is actually free, builds the reliever list for your duty days,
+          Finding Memo finds a fellow Student Assistant who is actually free, builds the reliever list for your duty days,
           and writes the message you send on Messenger.
         </p>
         <div class="hero-cta">
@@ -190,6 +190,6 @@ Monday ({{ demoLong }})
       </button>
     </section>
 
-    <footer class="land-foot">&copy; {{ new Date().getFullYear() }} FreeVer &middot; Student Assistant reliever</footer>
+    <footer class="land-foot">&copy; {{ new Date().getFullYear() }} Finding Memo &middot; Student Assistant reliever</footer>
   </div>
 </template>

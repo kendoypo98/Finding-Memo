@@ -246,7 +246,7 @@ function pickAccent(e) { state.prefs.accent = e.target.value; state.prefs.useCus
             <form class="field" @submit.prevent="saveName">
               <label for="set-name" class="field-label">Change your name</label>
               <input id="set-name" v-model="newName" type="text" autocomplete="name" />
-              <p class="muted small">Write it as it is in the schedule, so FreeVer can find your duty days.</p>
+              <p class="muted small">Write it as it is in the schedule, so Finding Memo can find your duty days.</p>
               <div class="modal-actions inline-actions"><button class="primary" :disabled="!nameChanged || nameBusy">Save name</button></div>
               <p v-if="nameMsg.text" class="notice small" :class="{ err: !nameMsg.ok }" :role="nameMsg.ok ? 'status' : 'alert'">{{ nameMsg.text }}</p>
             </form>

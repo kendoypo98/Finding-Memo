@@ -94,13 +94,13 @@ async function clearSettings() {
 </script>
 
 <template>
-  <div v-if="state.profile === undefined" class="boot" role="status" aria-label="Loading FreeVer">
+  <div v-if="state.profile === undefined" class="boot" role="status" aria-label="Loading Finding Memo">
     <TimetableMark />
   </div>
 
   <div v-else-if="state.initError && !state.profile" class="boot px-6 text-center">
     <div class="card max-w-md">
-      <h2>Can't reach FreeVer right now</h2>
+      <h2>Can't reach Finding Memo right now</h2>
       <p class="muted mt-1">{{ state.initError }} Check your internet connection and try again. Your work is saved on this device.</p>
       <div class="actions"><button class="primary" @click="init"><Icon name="refresh" :size="16" /> Try again</button></div>
     </div>
@@ -114,8 +114,8 @@ async function clearSettings() {
     <aside class="side" aria-label="Main menu">
       <div class="side-top">
         <div class="brand">
-          <img :src="logoSrc" alt="FreeVer" width="38" height="38" />
-          <span class="wordmark">Free<span>Ver</span></span>
+          <img :src="logoSrc" alt="Finding Memo" width="38" height="38" />
+          <span class="wordmark">Finding <span>Memo</span></span>
         </div>
         <button class="side-toggle" type="button" :aria-label="rail ? 'Expand the menu' : 'Collapse the menu'" :aria-pressed="rail" @click="toggleRail">
           <Icon name="panel" :size="20" />
@@ -154,7 +154,7 @@ async function clearSettings() {
       <header class="mbar">
         <div class="brand">
           <img :src="logoSrc" alt="" width="32" height="32" />
-          <span class="wordmark">Free<span>Ver</span></span>
+          <span class="wordmark">Finding <span>Memo</span></span>
         </div>
         <div class="mbar-tools">
           <button class="icon-btn" aria-label="Toggle dark mode" @click="toggleDark"><Icon :name="isDark ? 'sun' : 'moon'" /></button>

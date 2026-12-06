@@ -51,7 +51,7 @@ const problem = computed(() => requestProblem());
       <span class="badge-icon"><Icon name="user" /></span>
       <div>
         <h2>Who needs a reliever?</h2>
-        <p class="muted">Choose the student, the day and the hours. FreeVer finds who is free.</p>
+        <p class="muted">Choose the student, the day and the hours. Finding Memo finds who is free.</p>
       </div>
     </div>
 

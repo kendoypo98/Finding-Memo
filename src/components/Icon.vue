@@ -1,5 +1,5 @@
 <script setup>
-// FreeVer's icon set: rounded 1.8px strokes on a 24px grid. Icons with a closed shape also get a soft tint
+// Finding Memo's icon set: rounded 1.8px strokes on a 24px grid. Icons with a closed shape also get a soft tint
 // behind the line (a duotone look); `f` is the part that is tinted. pathLength lets CSS draw any icon on (see the dialogs).
 defineProps({ name: { type: String, required: true }, size: { type: Number, default: 18 } });
 

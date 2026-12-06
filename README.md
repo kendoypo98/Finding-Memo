@@ -1,4 +1,4 @@
-# FreeVer
+# Finding Memo
 
 Student Assistant reliever system: the admin imports the S.A schedule once, every S.A logs in, picks the days they need a reliever, reviews who is free, and copies a ready-to-send Messenger message.
 
@@ -40,7 +40,7 @@ npm test           # unit tests for the schedule, reliever and message logic
 Tip: if the project lives in a OneDrive/Dropbox folder, exclude `node_modules` from syncing. A half-synced `node_modules` causes confusing build errors such as "Could not resolve './lib/websocket-factory'"; delete `node_modules` and run `npm install` again to fix it.
 
 ## 3. First use
-- **The first account created becomes the admin.** While the database has no account, the login page shows a one-time "Set up FreeVer" form (it asks for the admin setup code if you set one in step 1). After that nobody can sign up on their own: **the admin creates every account** in Settings > Accounts.
+- **The first account created becomes the admin.** While the database has no account, the login page shows a one-time "Set up Finding Memo" form (it asks for the admin setup code if you set one in step 1). After that nobody can sign up on their own: **the admin creates every account** in Settings > Accounts.
 - **Roles**
   | Role | Can do |
   |---|---|
@@ -49,7 +49,7 @@ Tip: if the project lives in a OneDrive/Dropbox folder, exclude `node_modules` f
   | Student assistant | Request only. Starts with **3 tries**; one try is spent each time they press **Find relievers** (Try another, Can't make it and Change are free) |
 - **Tries:** counted in the database, so a student cannot reset them in the browser. When they run out, the Request page says so and the admin adds more in Settings > Accounts. Each extra try costs **₱5**: the admin collects it and then adds the tries (every top-up is recorded in the `try_topups` table with the pesos). Existing student accounts start with 3 tries when you run 006.
 - **Settings:** everyone has Appearance and Account (change your name, change your password). Only the admin also has **Accounts**: create an account (Student ID, full name, temporary password, role), see everybody with their tries, add tries, and help someone who forgot their password. Names are saved with the spelling of the schedule when they match it.
-- **Admin, once:** import the S.A schedule (ITO DEPARTMENT sheet: yellow = duty, blue = class, white = not working; each block's room number and its pair of names are read) and press **Save to database**. Then choose the **room assignment Excel file** (the one with a `ROOM | TIME | MON | TUES ...` table per room): FreeVer reads when each room has a class, shows how many rooms and class times it found, and warns about rooms of the S.A schedule that the file does not contain. Press **Save room schedule**. No AI is needed for this.
+- **Admin, once:** import the S.A schedule (ITO DEPARTMENT sheet: yellow = duty, blue = class, white = not working; each block's room number and its pair of names are read) and press **Save to database**. Then choose the **room assignment Excel file** (the one with a `ROOM | TIME | MON | TUES ...` table per room): Finding Memo reads when each room has a class, shows how many rooms and class times it found, and warns about rooms of the S.A schedule that the file does not contain. Press **Save room schedule**. No AI is needed for this.
 - **Who sees what:** students see only **Request**. The admin also sees **Import**. On a computer the menu is a sidebar that can shrink to icons; on a phone it is a slim top bar (admins also get a Request / Import tab bar). Signing out and resetting settings ask first, in a popup.
 - **Finding a reliever** (two steps):
   1. **Request:** choose who needs a reliever (students are pre-selected as themselves; the admin can search anyone), the date, the hours (tap one of their duty blocks or type the times) and the room (filled in from the schedule). The class times of that room are shown. Optionally cover only the times the room has a class.

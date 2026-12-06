@@ -209,7 +209,7 @@ function onDrop(e) { handleFile(e.dataTransfer.files[0]); }
     <div class="labbox">
       <h3><Icon name="clock" :size="16" /> Room schedule <span class="pill bad">required</span></h3>
       <p class="muted small">
-        Choose the <b>room assignment</b> Excel file. FreeVer reads every room table (ROOM | TIME | MON...) and learns when each room has a class,
+        Choose the <b>room assignment</b> Excel file. Finding Memo reads every room table (ROOM | TIME | MON...) and learns when each room has a class,
         so it can show the class times and, if you like, cover only those times.
       </p>
       <div class="actions tight">
