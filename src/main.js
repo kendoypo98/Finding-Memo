@@ -6,5 +6,6 @@ import './modern.css';
 import './shell.css';
 import './landing.css';
 import './login.css';
+import './availability.css';
 
 createApp(App).mount('#root');

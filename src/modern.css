@@ -234,3 +234,18 @@ button.primary.is-copied { background: var(--ok); animation: pop .4s var(--ease)
 .edit-user { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .edit-user input { flex: 1 1 10rem; min-height: 42px; padding: .4rem .8rem; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
 .edit-user .notice { flex: 1 1 100%; margin: 0; }
+
+/* ---------- permanent relievers import: the name check ---------- */
+.pm { margin-top: 1.2rem; }
+.pm-list { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; gap: 8px; }
+.pm-row { display: grid; grid-template-columns: minmax(0, 8rem) auto minmax(0, 1fr); gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.pm-row.many, .pm-row.none { border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); background: color-mix(in srgb, var(--danger) 5%, var(--surface)); }
+.pm-row.guess { border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); background: color-mix(in srgb, var(--warn) 6%, var(--surface)); }
+.pm-alias { display: grid; min-width: 0; line-height: 1.25; }
+.pm-alias b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pm-chip { padding: 2px 9px; border-radius: 999px; font-size: .74rem; font-weight: 700; white-space: nowrap; color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, var(--surface)); }
+.pm-chip.guess { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, var(--surface)); }
+.pm-chip.many, .pm-chip.none { color: var(--danger); background: color-mix(in srgb, var(--danger) 11%, var(--surface)); }
+.pm-chip.skip { color: var(--muted); background: var(--free-bg); }
+.pm-pick { min-width: 0; }
+@media (max-width: 640px) { .pm-row { grid-template-columns: minmax(0, 1fr) auto; } .pm-pick { grid-column: 1 / -1; } }

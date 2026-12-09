@@ -50,3 +50,34 @@ export async function saveLabs(labs) {
   const { error } = await supabase.rpc('replace_labs', { entries });
   if (error) throw new Error(error.message);
 }
+
+/** The permanent reliever schedule: [{ name, room, day, start, end }] and when it was saved. Empty when it has not been imported yet. */
+export async function loadPermanent() {
+  const rows = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase.from('permanent_assignments').select('room, day, start_min, end_min, sa_name').order('id').range(from, from + PAGE - 1);
+    if (error) return { assignments: [], uploadedAt: null }; // table missing (migration 008 not run yet): behave as "no permanent schedule"
+    rows.push(...data);
+    if (data.length < PAGE) break;
+  }
+  const { data: meta } = await supabase.from('permanent_meta').select('uploaded_at').maybeSingle();
+  return {
+    assignments: rows.map((r) => ({ name: r.sa_name, room: r.room, day: r.day, start: r.start_min, end: r.end_min })),
+    uploadedAt: meta?.uploaded_at ?? null,
+  };
+}
+
+/** The nicknames matched at an earlier import: { ALIAS: 'FULL NAME' | '' } (admin and supervisors only). */
+export async function loadAliases() {
+  const { data, error } = await supabase.from('permanent_aliases').select('alias, sa_name');
+  if (error) return {};
+  return Object.fromEntries(data.map((r) => [r.alias, r.sa_name]));
+}
+
+/** Admin or supervisor: replace the whole permanent schedule and remember the nickname choices. */
+export async function savePermanent(assignments, aliases) {
+  const entries = assignments.map((a) => ({ room: a.room, day: a.day, start_min: a.start, end_min: a.end, sa_name: a.name }));
+  const list = Object.entries(aliases).map(([alias, sa_name]) => ({ alias, sa_name }));
+  const { error } = await supabase.rpc('replace_permanent', { entries, aliases: list });
+  if (error) throw new Error(error.message);
+}

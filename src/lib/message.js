@@ -33,13 +33,21 @@ export function mentionNames(fullNames) {
  * The Messenger post for one request: a title, the room, then "9:00am - 12:00nn — @Name" for each stretch.
  * A stretch nobody can cover says "No available S.A".
  */
-export function buildMessage({ me, room, day, date, segments, tpl, use24, today = isoOf(new Date()) }) {
+export function buildMessage({ me, room, day, date, segments, parts, tpl, use24, today = isoOf(new Date()) }) {
   const t = { ...DEFAULT_TEMPLATE, ...tpl };
-  const nameOf = mentionNames([me, ...segments.map((s) => s.name)]);
+  // several blocks ("Cover all duty"): one heading per room, its stretches in time order
+  const groups = parts
+    ? [...parts.filter((p) => p.segments?.length).reduce((m, p) => m.set(p.room, [...(m.get(p.room) || []), ...p.segments]), new Map())]
+      .map(([r, segs]) => ({ room: r, segments: segs.slice().sort((a, b) => a.start - b.start) }))
+    : [{ room, segments }];
+  const nameOf = mentionNames([me, ...groups.flatMap((g) => g.segments.map((s) => s.name))]);
   const dayWord = date && date === today ? 'Today' : DAY_NAMES[day];
-  const lines = [t.title.replace('{me}', t.signature || nameOf[me]).replace('{day}', dayWord), '', `(${room})`];
-  for (const s of segments) {
-    lines.push(`${fmtShort(s.start, use24)} - ${fmtShort(s.end, use24)} — ${s.name ? '@' + nameOf[s.name] : 'No available S.A'}`);
+  const lines = [t.title.replace('{me}', t.signature || nameOf[me]).replace('{day}', dayWord)];
+  for (const g of groups) {
+    lines.push('', `(${g.room})`);
+    for (const s of g.segments) {
+      lines.push(`${fmtShort(s.start, use24)} - ${fmtShort(s.end, use24)} — ${s.name ? '@' + nameOf[s.name] : 'No available S.A'}`);
+    }
   }
   if (t.closing) lines.push('', t.closing);
   return lines.join('\n');

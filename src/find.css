@@ -57,3 +57,20 @@
 
 .tries-line { display: flex; align-items: center; gap: 8px; margin: -.2rem 0 .2rem; padding: .55rem .8rem; border-radius: 12px; background: color-mix(in srgb, var(--accent) 8%, var(--surface)); font-size: .9rem; color: var(--muted); }
 .tries-line b { color: var(--text); }
+
+.fr-chip.perm small { color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, var(--surface)); }
+:root[data-theme='dark'] .fr-chip.perm small { color: color-mix(in srgb, var(--accent) 45%, #fff); }
+
+/* "Cover all duty": one card section per block */
+.fr-part.multi { margin-top: 1.1rem; padding-top: .9rem; border-top: 1px dashed var(--border); }
+.fr-part-head { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .7rem; }
+.fr-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: .74rem; font-weight: 700; }
+.fr-pill.ok { background: color-mix(in srgb, var(--ok) 14%, var(--surface)); color: var(--ok); }
+.fr-pill.bad { background: color-mix(in srgb, var(--danger) 12%, var(--surface)); color: var(--danger); }
+
+.fr-cover { display: flex; align-items: center; justify-content: flex-start; gap: .8rem; width: 100%; margin: .2rem 0 .8rem; padding: .8rem 1rem; text-align: left; border: 1.5px solid var(--accent); border-radius: 12px; background: color-mix(in srgb, var(--accent) 9%, var(--surface)); color: var(--text); }
+.fr-cover:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+.fr-cover > svg { flex: none; color: var(--accent); }
+.fr-cover span { display: grid; gap: 2px; }
+.fr-cover b { font-size: 1rem; }
+.fr-cover small { color: var(--muted); font-weight: 500; }

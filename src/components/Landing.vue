@@ -136,7 +136,7 @@ const vReveal = {
             <a class="lp-link" href="#how">See how it works</a>
           </div>
           <dl class="lp-stats">
-            <div><span class="lp-ico"><Icon name="calendar" :size="20" /></span><dt>2</dt><dd>schedules read: S.A and rooms, straight from Excel</dd></div>
+            <div><span class="lp-ico"><Icon name="calendar" :size="20" /></span><dt>3</dt><dd>schedules read: S.A, rooms and permanent relievers, from Excel</dd></div>
             <div><span class="lp-ico"><Icon name="copy" :size="20" /></span><dt>1 tap</dt><dd>to copy the message for Messenger</dd></div>
           </dl>
         </div>

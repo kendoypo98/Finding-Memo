@@ -42,6 +42,24 @@ describe('buildMessage', () => {
   it('adds a last initial only when two first names collide', () => {
     expect(mentionNames(['ANA REYES', 'ANA LIM', 'JOSE CRUZ'])).toEqual({ 'ANA REYES': 'Ana R.', 'ANA LIM': 'Ana L.', 'JOSE CRUZ': 'Jose' });
   });
+  it('groups several blocks under one heading per room, in time order', () => {
+    const parts = [
+      { room: '1106', segments: [{ start: H(14), end: H(18), name: 'ANA REYES' }] },
+      { room: '1106', segments: [{ start: H(8), end: H(9), name: 'JOSE CRUZ' }] },
+      { room: '2211', segments: [{ start: H(8), end: H(9), name: null }] },
+      { room: '2207', segments: [] },
+    ];
+    expect(buildMessage({ ...args, segments: undefined, parts })).toBe([
+      "@Juan's Temporary Relievers for Today",
+      '',
+      '(1106)',
+      '8:00am - 9:00am — @Jose',
+      '2:00pm - 6:00pm — @Ana',
+      '',
+      '(2211)',
+      '8:00am - 9:00am — No available S.A',
+    ].join('\n'));
+  });
   it('formats ISO dates without time-zone drift', () => {
     expect(formatDate('2026-01-01')).toBe('January 1, 2026');
     expect(formatDate('')).toBe('');

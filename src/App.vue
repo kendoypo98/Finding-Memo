@@ -7,6 +7,7 @@ import LoginPage from './components/LoginPage.vue';
 import ImportStep from './components/ImportStep.vue';
 import FindStep from './components/FindStep.vue';
 import ResultStep from './components/ResultStep.vue';
+import AvailabilityStep from './components/AvailabilityStep.vue';
 import SettingsPanel from './components/SettingsPanel.vue';
 import ConfirmDialog from './components/ConfirmDialog.vue';
 import SceneBackground from './components/SceneBackground.vue';
@@ -29,16 +30,18 @@ onMounted(init);
 const staff = computed(() => isStaff());
 const current = computed(() => {
   const s = state.step ?? (staff.value && !state.model ? 0 : 1);
-  return !staff.value && s === 0 ? 1 : s; // 0 = import (admin only), 1 = request form, 2 = result
+  if (staff.value && s === 3 && !state.model) return 0;
+  return !staff.value && (s === 0 || s === 3) ? 1 : s; // 0 = import, 3 = availability (both staff only), 1 = request form, 2 = result
 });
-const section = computed(() => (current.value === 0 ? 'import' : 'request'));
+const section = computed(() => (current.value === 0 ? 'import' : current.value === 3 ? 'availability' : 'request'));
 const nav = computed(() => [
   { id: 'request', label: 'Request', icon: 'request', group: 'Workspace', dot: section.value !== 'request' && !!state.result },
-  ...(staff.value ? [{ id: 'import', label: 'Import', icon: 'import', group: 'Manage' }] : []),
+  ...(staff.value ? [{ id: 'availability', label: 'Availability', icon: 'clock', group: 'Workspace' }, { id: 'import', label: 'Import', icon: 'import', group: 'Manage' }] : []),
 ]);
 function go(id) {
   if (id === 'import') state.step = 0;
-  else if (current.value === 0) state.step = state.result ? 2 : 1; // back to where the request was left
+  else if (id === 'availability') state.step = 3;
+  else if (current.value === 0 || current.value === 3) state.step = state.result ? 2 : 1; // back to where the request was left
 }
 
 // the sidebar can shrink to an icon rail; the choice is remembered on this device
@@ -184,6 +187,7 @@ async function clearSettings() {
             enter-from-class="opacity-0 translate-y-3" leave-active-class="transition duration-150 motion-reduce:transition-none"
             leave-to-class="opacity-0 -translate-y-1">
             <ImportStep v-if="!state.status.loading && current === 0 && staff" key="import" />
+            <AvailabilityStep v-else-if="current === 3 && staff && state.model" key="availability" />
             <FindStep v-else-if="current === 1 && state.model" key="find" />
             <ResultStep v-else-if="current === 2 && state.model && state.result" key="result" />
           </Transition>

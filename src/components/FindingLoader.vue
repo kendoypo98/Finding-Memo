@@ -3,7 +3,7 @@
 // (blue = class, yellow = duty, green = free), then the real result takes its place.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { fmtRange, niceName } from '../lib/schedule.js';
-import { state } from '../store.js';
+import { state, allBlocks } from '../store.js';
 
 const LANES = [
   [['class', 0, 26], ['duty', 26, 44], ['free', 70, 30]],
@@ -17,7 +17,9 @@ const step = ref(0);
 let timer = null;
 onMounted(() => { timer = setInterval(() => { step.value = Math.min(STEPS.length - 1, step.value + 1); }, 380); });
 onBeforeUnmount(() => clearInterval(timer));
-const label = computed(() => `${niceName(state.req.who)} · room ${state.req.room} · ${fmtRange(state.req.start, state.req.end, state.prefs.use24)}`);
+const label = computed(() => (state.req.all
+  ? `${niceName(state.req.who)} · all duty · ${allBlocks().length} blocks`
+  : `${niceName(state.req.who)} · room ${state.req.room} · ${fmtRange(state.req.start, state.req.end, state.prefs.use24)}`));
 </script>
 
 <template>

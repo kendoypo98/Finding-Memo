@@ -5,7 +5,7 @@ import Icon from './Icon.vue';
 import FindingLoader from './FindingLoader.vue';
 import Combobox from './Combobox.vue';
 import { DAY_NAMES, fmtRange, fmtTime, findUniqueName, niceName } from '../lib/schedule.js';
-import { dutyBlocks, roomOf } from '../lib/relieve.js';
+import { requestBlocks, roomOf } from '../lib/relieve.js';
 import { state, isStaff, triesLeft, refreshTries, chooseWho, setDate, runRequest, requestProblem, roomClasses, dayOfDate } from '../store.js';
 
 const query = ref('');
@@ -32,10 +32,13 @@ const uniqueHit = computed(() => (!admin.value ? findUniqueName(query.value, sta
 function pick(s) { chooseWho(s.name); query.value = ''; searching.value = false; }
 
 // ----- the form -----
-const blocks = computed(() => (sa.value && day.value ? dutyBlocks(sa.value, day.value) : []));
+// what this person could need relief for on that day: their own duty, and the rooms they cover as a PERMANENT reliever
+const blocks = computed(() => (sa.value && day.value ? requestBlocks(state.model, state.permanent, sa.value.name, day.value) : []));
+const coverProblem = computed(() => requestProblem(state.req, true));
 const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const toMin = (v) => { const [h, m] = String(v).split(':').map(Number); return Number.isFinite(h) ? h * 60 + (m || 0) : 0; };
-const onBlock = (b) => state.req.start === b.start && state.req.end === b.end;
+const onBlock = (b) => state.req.start === b.start && state.req.end === b.end && (!b.room || state.req.room.trim() === b.room);
+function pickBlock(b) { state.req.start = b.start; state.req.end = b.end; if (b.room) state.req.room = b.room; }
 
 const roomOptions = computed(() => rooms.value.map((r) => ({ value: r, label: r })));
 const rooms = computed(() => [...new Set(state.labs.map((l) => l.lab))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })));
@@ -97,11 +100,15 @@ const problem = computed(() => requestProblem());
       <div class="fr-block">
         <span class="fr-label">Hours that need a reliever</span>
         <div v-if="blocks.length" class="fr-chips">
-          <button v-for="b in blocks" :key="b.start" type="button" class="fr-chip" :class="{ on: onBlock(b) }" :aria-pressed="onBlock(b)"
-            @click="state.req.start = b.start; state.req.end = b.end">
-            <small>Duty</small>{{ fmtRange(b.start, b.end, use24) }}
+          <button v-for="b in blocks" :key="b.kind + b.start + b.room" type="button" class="fr-chip" :class="{ on: onBlock(b), perm: b.kind === 'permanent' }" :aria-pressed="onBlock(b)"
+            @click="pickBlock(b)">
+            <small>{{ b.kind === 'permanent' ? 'Permanent' : 'Duty' }}<template v-if="b.room"> · Room {{ b.room }}</template></small>{{ fmtRange(b.start, b.end, use24) }}
           </button>
         </div>
+        <button v-if="blocks.length > 1" type="button" class="fr-cover" :disabled="!sa || !!coverProblem || tries === 0" @click="runRequest(true)">
+          <Icon name="sparkles" :size="18" />
+          <span><b>Cover all duty</b><small>One click: find relievers for all {{ blocks.length }} blocks above, no need to set the times</small></span>
+        </button>
         <p v-else-if="day" class="muted small">{{ niceName(sa.name) }} has no duty on {{ DAY_NAMES[day] }}. You can still type the hours.</p>
         <div class="fr-times">
           <label>From <input type="time" class="fr-input" :value="hhmm(state.req.start)" @change="state.req.start = toMin($event.target.value)" /></label>
@@ -131,7 +138,7 @@ const problem = computed(() => requestProblem());
 
     <p v-if="sa && problem" class="notice err" role="alert"><Icon name="alert" :size="16" /> {{ problem }}</p>
     <div class="actions fr-actions">
-      <button class="primary lg wide" :disabled="!sa || !!problem || tries === 0" @click="runRequest">
+      <button class="primary lg wide" :disabled="!sa || !!problem || tries === 0" @click="runRequest(false)">
         <Icon name="sparkles" :size="18" /> Find relievers
       </button>
     </div>

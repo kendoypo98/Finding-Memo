@@ -4,6 +4,7 @@ import Icon from './Icon.vue';
 import { parseSpreadsheet } from '../lib/parseSheet.js';
 import { extractSchedule, checkSchedule } from '../lib/ai.js';
 import { parseLabWorkbook } from '../lib/parseLabSheet.js';
+import PermanentImport from './PermanentImport.vue';
 import { roomOf } from '../lib/relieve.js';
 import { saveSchedule, saveLabs } from '../lib/db.js';
 import { validateModel, DAYS, DAY_NAMES, fmtRange } from '../lib/schedule.js';
@@ -150,6 +151,7 @@ function onDrop(e) { handleFile(e.dataTransfer.files[0]); }
     <ul class="questlog" aria-label="Setup checklist">
       <li :class="{ done: scheduleDone }"><span class="qcheck" aria-hidden="true">✓</span> S.A schedule imported</li>
       <li :class="{ done: labsDone }"><span class="qcheck" aria-hidden="true">✓</span> Room schedule imported</li>
+      <li :class="{ done: state.permanent.length > 0 }"><span class="qcheck" aria-hidden="true">✓</span> Permanent relievers imported</li>
       <li v-if="scheduleDone && labsDone" class="done ready"><span class="qcheck" aria-hidden="true">★</span> All set, students can start</li>
     </ul>
 
@@ -244,5 +246,7 @@ function onDrop(e) { handleFile(e.dataTransfer.files[0]); }
         <Icon name="alert" :size="14" /> Save the room schedule before you continue; everyone uses the saved one.
       </p>
     </div>
+
+    <PermanentImport />
   </section>
 </template>

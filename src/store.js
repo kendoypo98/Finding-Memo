@@ -3,14 +3,14 @@ import { reactive, watch } from 'vue';
 import { load, save, remove, setUser } from './lib/storage.js';
 import { DEFAULT_PREFS, applyTheme } from './theme.js';
 import { getProfile, logout as signOut, useTry } from './lib/auth.js';
-import { loadSchedule, loadLabs } from './lib/db.js';
+import { loadSchedule, loadLabs, loadPermanent } from './lib/db.js';
 import { configured, supabase } from './lib/supabase.js';
 import { DAYS } from './lib/schedule.js';
-import { findRelievers, needIntervals, roomOf, dutyBlocks } from './lib/relieve.js';
+import { coverParts, requestBlocks, setReliever, needIntervals, roomOf, dutyBlocks } from './lib/relieve.js';
 import { sfx } from './lib/sfx.js';
 
 function blankRequest() {
-  return { who: '', date: '', room: '', start: 9 * 60, end: 14 * 60, onlyClass: false, unavailable: [], avoid: [] };
+  return { who: '', date: '', room: '', start: 9 * 60, end: 14 * 60, onlyClass: false, all: false, unavailable: [], avoid: [] };
 }
 
 export const state = reactive({
@@ -21,12 +21,14 @@ export const state = reactive({
   model: null,
   uploadedAt: null,
   labs: [], // when each room has a class: [{ lab, day, start, end }]
+  permanent: [], // permanent relievers: [{ name, room, day, start, end }]. They are committed to a room then, so never suggested
+  permanentAt: null,
   status: { loading: false, error: '' },
   initError: '', // the session check failed for a reason other than being logged out
   toast: '',
   step: null, // null = pick a sensible first step once the schedule is loaded; 0 import, 1 request, 2 result
   req: blankRequest(), // what the person is asking for
-  result: null, // { segments, gaps, complete } for that request
+  result: null, // { day, parts: [{ room, start, end, segments, gaps, complete, none }], gaps, complete } for that request
   finding: false, // the "finding relievers" animation is playing
 });
 
@@ -104,6 +106,7 @@ export async function loadData() {
     state.status = { loading: false, error: e.message };
   }
   try { state.labs = await loadLabs(); } catch { /* the schedule simply has no rooms yet */ }
+  try { const p = await loadPermanent(); state.permanent = p.assignments; state.permanentAt = p.uploadedAt; } catch { /* no permanent schedule yet */ }
   restoreFlow();
 }
 
@@ -115,7 +118,7 @@ function restoreFlow() {
   if (!mySa(w.req?.who)) return;
   restoring = true;
   state.req = { ...blankRequest(), ...w.req };
-  state.result = w.result || null;
+  state.result = w.result?.parts ? w.result : null; // results saved by older versions have no parts
   state.step = state.result ? (w.step ?? 2) : (w.step === 2 ? 1 : w.step ?? null);
   restoring = false;
 }
@@ -132,7 +135,7 @@ export function enter(profile) {
   const saved = load('prefs', {});
   if (saved.v !== 4) { for (const k of ['preset', 'accent', 'useCustomAccent', 'scene', 'sfx', 'sfxVolume', 'fun']) delete saved[k]; } // adopt the modern, quiet defaults once
   setPrefs(saved);
-  state.model = null; state.labs = []; state.step = null;
+  state.model = null; state.labs = []; state.permanent = []; state.permanentAt = null; state.step = null;
   state.req = blankRequest(); state.result = null;
   loadData();
 }
@@ -197,9 +200,10 @@ export function setDate(iso) {
 }
 
 /** Everything about the request that can be wrong, in plain words. Empty when it is fine. */
-export function requestProblem(req = state.req) {
+export function requestProblem(req = state.req, all = false) {
   if (!req.who) return 'Choose who needs a reliever.';
   if (!dayOfDate(req.date)) return 'Choose a date from Monday to Saturday.';
+  if (all) return allBlocks(req).length ? '' : 'This person has no duty on that day.';
   if (!String(req.room || '').trim()) return 'Choose the room.';
   if (req.end <= req.start) return 'The end time must be later than the start time.';
   return '';
@@ -208,23 +212,31 @@ export function requestProblem(req = state.req) {
 /** Class times of a room on a day (what the laboratory schedule says), for display. */
 export const roomClasses = (room, day) => state.labs.filter((l) => l.lab === room && l.day === day);
 
+/** The blocks a "Cover all duty" press covers: the person's own duty and permanent rooms that day. */
+export function allBlocks(req = state.req) {
+  return requestBlocks(state.model, state.permanent, req.who, dayOfDate(req.date));
+}
+
 function compute() {
   const r = state.req;
   const day = dayOfDate(r.date);
-  const need = needIntervals({ labs: state.labs, room: r.room, day, start: r.start, end: r.end, onlyWhenClass: r.onlyClass });
-  const out = findRelievers({
-    model: state.model, who: r.who, day, start: r.start, end: r.end, need,
-    unavailable: new Set(r.unavailable), avoid: new Set(r.avoid),
+  const blocks = r.all ? allBlocks(r) : [{ room: String(r.room).trim(), start: r.start, end: r.end }];
+  const parts = blocks.map((b) => ({
+    ...b, need: needIntervals({ labs: state.labs, room: b.room, day, start: b.start, end: b.end, onlyWhenClass: r.onlyClass }),
+  }));
+  state.result = coverParts({
+    model: state.model, who: r.who, day, parts,
+    unavailable: new Set(r.unavailable), avoid: new Set(r.avoid), permanent: state.permanent,
   });
-  state.result = { ...out, day, none: need.length === 0 };
 }
 
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const FIND_MS = 1500; // long enough to see the timetable being scanned, short enough never to feel slow
 
 /** Find the relievers. The answer is ready at once; the short scan animation is for the person, not the computer. */
-export async function runRequest() {
-  if (requestProblem() || state.finding) return;
+export async function runRequest(all = false) {
+  if (requestProblem(state.req, all) || state.finding) return;
+  state.req.all = all;
   state.finding = true;
   try {
     // a student assistant spends one try, counted in the database; admins and supervisors are not limited
@@ -250,7 +262,7 @@ export async function runRequest() {
 
 /** "Try another suggestion": try the people who were not chosen first. */
 export function tryAnother() {
-  const names = state.result.segments.map((s) => s.name).filter(Boolean);
+  const names = state.result.parts.flatMap((p) => p.segments.map((s) => s.name)).filter(Boolean);
   state.req.avoid = [...new Set([...state.req.avoid, ...names])];
   compute();
 }
@@ -262,12 +274,8 @@ export function cantMake(name) {
 }
 
 /** Pick a different person for one stretch from the people who can cover all of it. */
-export function chooseFor(index, name) {
-  const seg = state.result.segments[index];
-  if (!seg || !seg.options.includes(name)) return;
-  const old = seg.name;
-  seg.name = name;
-  seg.options = [old, ...seg.options.filter((n) => n !== name)];
+export function chooseFor(partIndex, segIndex, name) {
+  setReliever(state.model, state.result, partIndex, segIndex, name);
 }
 
 export function resetFlow() {
