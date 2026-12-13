@@ -17,8 +17,8 @@ const step = ref(0);
 let timer = null;
 onMounted(() => { timer = setInterval(() => { step.value = Math.min(STEPS.length - 1, step.value + 1); }, 380); });
 onBeforeUnmount(() => clearInterval(timer));
-const label = computed(() => (state.req.all
-  ? `${niceName(state.req.who)} · all duty · ${allBlocks().length} blocks`
+const label = computed(() => (state.req.blocks?.length
+  ? `${niceName(state.req.who)} · ${state.req.blocks.length === allBlocks().length ? 'all duty' : 'selected blocks'} · ${state.req.blocks.length} blocks`
   : `${niceName(state.req.who)} · room ${state.req.room} · ${fmtRange(state.req.start, state.req.end, state.prefs.use24)}`));
 </script>
 

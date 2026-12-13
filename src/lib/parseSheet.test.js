@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isNear } from './parseSheet.js';
+import { isNear, findDayHeader } from './parseSheet.js';
 
 describe('isNear (cell colour matching)', () => {
   const YELLOW = [255, 255, 0];
@@ -22,6 +22,19 @@ describe('isNear (cell colour matching)', () => {
 });
 
 import { cleanRoom } from './parseSheet.js';
+describe('findDayHeader', () => {
+  it('finds the normal header with M, T, W, TH, F, Sat', () => {
+    expect(findDayHeader(['', '', 'M', '', 'T', '', 'W', '', 'TH'])).toEqual({ c0: 2, mondayBlank: false });
+  });
+  it('still finds a block whose "M" was forgotten in the sheet (room 2310)', () => {
+    expect(findDayHeader(['', '', '', '', 'T', '', 'W', '', 'TH', '', 'F', '', 'Sat'])).toEqual({ c0: 2, mondayBlank: true });
+  });
+  it('ignores rows that are not a day header', () => {
+    expect(findDayHeader(['', '', 'GERALD DIEZMO / MICHAEL'])).toBeNull();
+    expect(findDayHeader(['', 'x', 'T', '', 'W'])).toBeNull(); // something sits in the Monday columns
+  });
+});
+
 describe('cleanRoom', () => {
   it('keeps room numbers and names', () => {
     expect(cleanRoom(1106)).toBe('1106');

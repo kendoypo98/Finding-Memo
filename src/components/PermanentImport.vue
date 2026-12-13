@@ -6,6 +6,8 @@ import Icon from './Icon.vue';
 import Combobox from './Combobox.vue';
 import { parsePermanentWorkbook } from '../lib/parsePermanent.js';
 import { resolveAliases, applyAliases } from '../lib/permanent.js';
+import ImportMode from './ImportMode.vue';
+import { mergePermanent } from '../lib/mergeImport.js';
 import { loadAliases, savePermanent } from '../lib/db.js';
 import { niceName } from '../lib/schedule.js';
 import { state, showToast } from '../store.js';
@@ -19,6 +21,8 @@ const parsed = ref(null); // { assignments, rooms, noReliever, unreadable }
 const rows = ref([]); // one per nickname in the file
 const choice = ref({}); // alias -> full name | SKIP | '' (not chosen yet)
 const saved = ref(false);
+const mode = ref('new'); // new = replace the saved permanent schedule, add = add these rooms to it
+const remembered = ref({});
 
 const names = computed(() => (state.model ? state.model.sas.map((s) => s.name) : []));
 const options = computed(() => [
@@ -48,8 +52,8 @@ async function handle(file) {
     if (!p.assignments.length) throw new Error('No assignments were found in the Permanent Reliever tab.');
     const counts = {};
     for (const a of p.assignments) counts[a.alias] = (counts[a.alias] || 0) + 1;
-    const remembered = await loadAliases();
-    rows.value = resolveAliases(Object.entries(counts).map(([alias, count]) => ({ alias, count })), names.value, remembered);
+    remembered.value = await loadAliases();
+    rows.value = resolveAliases(Object.entries(counts).map(([alias, count]) => ({ alias, count })), names.value, remembered.value);
     // pre-fill what is certain or likely; the rest must be chosen by a person
     choice.value = Object.fromEntries(rows.value.map((r) => [r.alias, r.status === 'skip' ? SKIP : ['exact', 'saved', 'guess'].includes(r.status) ? r.name : '']));
     parsed.value = p;
@@ -62,13 +66,16 @@ async function handle(file) {
 }
 
 const mapping = () => Object.fromEntries(rows.value.map((r) => [r.alias, choice.value[r.alias] === SKIP ? '' : choice.value[r.alias]]));
+const mergeInfo = computed(() => (mode.value === 'add' && parsed.value && state.permanent.length
+  ? mergePermanent(state.permanent, parsed.value.assignments.map((a) => ({ room: a.room }))) : null));
 async function save() {
   busy.value = 'Saving the permanent reliever schedule...';
   error.value = '';
   try {
     const map = mapping();
-    const { assignments } = applyAliases(parsed.value.assignments, map);
-    await savePermanent(assignments, map);
+    const { assignments: fresh } = applyAliases(parsed.value.assignments, map);
+    const assignments = mode.value === 'add' ? mergePermanent(state.permanent, fresh).assignments : fresh;
+    await savePermanent(assignments, { ...remembered.value, ...map }); // nicknames chosen earlier stay remembered
     state.permanent = assignments; state.permanentAt = new Date().toISOString();
     saved.value = true; parsed.value = null; rows.value = [];
     showToast('Permanent reliever schedule saved.');
@@ -88,6 +95,7 @@ async function save() {
       <Icon name="check" :size="16" /> {{ current.count }} permanent assignments in {{ current.rooms }} rooms are saved<template v-if="current.at"> ({{ current.at }})</template>.
     </p>
 
+    <ImportMode v-if="current.count" v-model="mode" noun="permanent schedule" unit="rooms" />
     <div class="actions tight">
       <button type="button" :disabled="!!busy" @click="input?.click()"><Icon name="upload" :size="16" /> {{ current.count ? 'Choose a new file' : 'Choose the workbook' }}</button>
       <input ref="input" type="file" hidden accept=".xlsx,.xls" @change="handle($event.target.files[0])" />
@@ -101,6 +109,10 @@ async function save() {
         <div><b>{{ parsed.rooms.length }}</b><span>Rooms</span></div>
         <div><b>{{ rows.length }}</b><span>Names</span></div>
       </div>
+      <p v-if="mergeInfo" class="notice merge-note" role="status">
+        <Icon name="info" :size="16" />
+        Added to the saved schedule: {{ mergeInfo.added.length }} new rooms, {{ mergeInfo.updated.length }} updated, {{ mergeInfo.kept.length }} kept as they were.
+      </p>
       <p v-if="parsed.noReliever" class="muted small">{{ parsed.noReliever }} rows are marked N/A (nobody assigned) and are ignored.</p>
       <p v-if="parsed.unreadable.length" class="warn small"><Icon name="alert" :size="14" /> {{ parsed.unreadable.length }} rows could not be read (for example: {{ parsed.unreadable[0].text }}).</p>
 

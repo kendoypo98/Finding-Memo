@@ -1,10 +1,12 @@
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import Icon from './Icon.vue';
 import { parseSpreadsheet } from '../lib/parseSheet.js';
 import { extractSchedule, checkSchedule } from '../lib/ai.js';
 import { parseLabWorkbook } from '../lib/parseLabSheet.js';
 import PermanentImport from './PermanentImport.vue';
+import ImportMode from './ImportMode.vue';
+import { mergeSchedule, mergeLabs } from '../lib/mergeImport.js';
 import { roomOf } from '../lib/relieve.js';
 import { saveSchedule, saveLabs } from '../lib/db.js';
 import { validateModel, DAYS, DAY_NAMES, fmtRange } from '../lib/schedule.js';
@@ -35,11 +37,35 @@ const issues = computed(() => (model.value ? validateModel(model.value).filter((
 const count = (type) => model.value.sas.reduce((n, s) => n + s.shifts.filter((x) => x.type === type).length, 0);
 const onDutyPerDay = (d) => model.value.sas.filter((s) => s.shifts.some((x) => x.day === d && x.type === 'duty')).length;
 
+// New = the file replaces the saved schedule. Add = the file is added to the saved one (new S.A added, S.A in the file updated).
+const mode = ref('new');
+const incoming = ref(null); // what the file contains
+const baseModel = ref(null); // the saved schedule, while a file is waiting to be saved
+const unsaved = ref(false);
+const mergeInfo = ref(null);
+const canAdd = computed(() => !!state.uploadedAt || !!baseModel.value);
+function applyIncoming() {
+  if (!incoming.value) return;
+  if (mode.value === 'add' && baseModel.value) {
+    const r = mergeSchedule(baseModel.value, incoming.value);
+    state.model = r.model; mergeInfo.value = r;
+  } else {
+    state.model = incoming.value; mergeInfo.value = null;
+  }
+  saved.value = false;
+}
+function useIncoming(m) {
+  if (!unsaved.value) baseModel.value = state.uploadedAt ? state.model : null;
+  unsaved.value = true;
+  incoming.value = m;
+  applyIncoming();
+}
+watch(mode, applyIncoming);
+
 async function readSheet(buffer, right) {
   const parsed = await parseSpreadsheet(buffer, { firstIsRight: right });
   if (!parsed.sas.length) throw new Error('No schedule found in this file. Duty must be filled yellow and class hours blue, and the sheet should be named "ITO". See "What the file should look like" below.');
-  state.model = parsed;
-  saved.value = false;
+  useIncoming(parsed);
   busy.value = 'Checking the schedule with AI...';
   try { aiWarnings.value = await checkSchedule(parsed); }
   catch (e) { aiWarnings.value = [`AI check skipped: ${e.message}`]; }
@@ -62,8 +88,7 @@ async function handleFile(file) {
       const { model: m, warnings } = await extractSchedule(file, firstIsRight.value);
       if (!m.sas.length) throw new Error(warnings[0] || 'The AI could not find the ITO department schedule in that picture.');
       buf.value = null;
-      state.model = m;
-      saved.value = false;
+      useIncoming(m);
       aiWarnings.value = [...warnings, 'Read from a picture by AI: please double-check the times. The Excel file is always more accurate.'];
     } else {
       throw new Error('Unsupported file. Use an .xlsx / .xls file or a PNG/JPEG screenshot.');
@@ -89,6 +114,7 @@ async function save() {
     await saveSchedule(state.model, firstIsRight.value);
     saved.value = true;
     state.uploadedAt = new Date().toISOString();
+    unsaved.value = false; incoming.value = null; baseModel.value = null; mergeInfo.value = null;
   } catch (e) {
     error.value = e.message;
   } finally {
@@ -101,6 +127,22 @@ const labRooms = ref([]); // [{ lab, name, blocks, sheet }] from the file that w
 const labsDirty = ref(false); // changed in this session and not saved yet
 const labsLoaded = computed(() => state.labs.length > 0 && !labsDirty.value);
 const MAX_LAB_BYTES = 20 * 1024 * 1024;
+const labMode = ref('new');
+const labIncoming = ref(null);
+const labBase = ref(null);
+const labInfo = ref(null);
+const labCanAdd = computed(() => !!labBase.value || (state.labs.length > 0 && !labsDirty.value));
+function applyLabs() {
+  if (!labIncoming.value) return;
+  if (labMode.value === 'add' && labBase.value) {
+    const r = mergeLabs(labBase.value, labIncoming.value);
+    state.labs = r.labs; labInfo.value = r;
+  } else {
+    state.labs = labIncoming.value; labInfo.value = null;
+  }
+  labsDirty.value = true;
+}
+watch(labMode, applyLabs);
 
 async function handleLab(file) {
   if (!file) return;
@@ -111,9 +153,10 @@ async function handleLab(file) {
     labBusy.value = 'Reading the room schedule...';
     const { labs, rooms } = await parseLabWorkbook(await file.arrayBuffer());
     if (!labs.length) throw new Error('No room tables found. Each room needs a table headed ROOM | TIME | MON | TUES | ...');
-    state.labs = labs;
+    if (!labsDirty.value) labBase.value = state.labs.length ? state.labs : null;
+    labIncoming.value = labs;
     labRooms.value = rooms;
-    labsDirty.value = true;
+    applyLabs();
   } catch (e) {
     labMsg.value = { error: e.message, warnings: [], saved: false };
   } finally {
@@ -130,7 +173,11 @@ const roomsMissing = computed(() => (model.value && state.labs.length
 
 async function saveLab() {
   labBusy.value = 'Saving the room schedule...';
-  try { await saveLabs(state.labs); labMsg.value = { ...labMsg.value, error: '', saved: true }; labsDirty.value = false; }
+  try {
+    await saveLabs(state.labs);
+    labMsg.value = { ...labMsg.value, error: '', saved: true }; labsDirty.value = false;
+    labIncoming.value = null; labBase.value = null; labInfo.value = null;
+  }
   catch (e) { labMsg.value = { ...labMsg.value, error: e.message }; }
   finally { labBusy.value = ''; }
 }
@@ -154,6 +201,10 @@ function onDrop(e) { handleFile(e.dataTransfer.files[0]); }
       <li :class="{ done: state.permanent.length > 0 }"><span class="qcheck" aria-hidden="true">✓</span> Permanent relievers imported</li>
       <li v-if="scheduleDone && labsDone" class="done ready"><span class="qcheck" aria-hidden="true">★</span> All set, students can start</li>
     </ul>
+
+    <template v-if="canAdd">
+      <ImportMode v-model="mode" noun="schedule" unit="S.A" />
+    </template>
 
     <label class="check">
       <input v-model="firstIsRight" type="checkbox" :disabled="!buf && !!model" @change="changeColumns" />
@@ -195,6 +246,13 @@ function onDrop(e) { handleFile(e.dataTransfer.files[0]); }
       <div class="daystats">
         <div v-for="d in DAYS" :key="d"><span>{{ DAY_NAMES[d].slice(0, 3) }}</span><b>{{ onDutyPerDay(d) }}</b><small>on duty</small></div>
       </div>
+      <p v-if="mergeInfo" class="notice merge-note" role="status">
+        <Icon name="info" :size="16" />
+        Added to the saved schedule: {{ mergeInfo.added.length }} new S.A, {{ mergeInfo.updated.length }} updated, {{ mergeInfo.kept.length }} kept as they were.
+      </p>
+      <p v-if="mergeInfo?.orphans.length" class="warn small">
+        <Icon name="alert" :size="14" /> {{ mergeInfo.orphans.length }} S.A kept from the saved schedule lost their partner because the new file pairs the partner with someone else. Check their pairs.
+      </p>
       <p class="muted small row gap"><Icon name="lock" :size="14" /> Names are not shown to other S.A in the app, but every signed-in account can read the schedule data.</p>
       <ul v-if="issues.length || aiWarnings.length" class="issues">
         <li v-for="(i, k) in issues" :key="'v' + k" class="warn">{{ mask(i.text) }}</li>
@@ -214,6 +272,7 @@ function onDrop(e) { handleFile(e.dataTransfer.files[0]); }
         Choose the <b>room assignment</b> Excel file. Finding Memo reads every room table (ROOM | TIME | MON...) and learns when each room has a class,
         so it can show the class times and, if you like, cover only those times.
       </p>
+      <ImportMode v-if="labCanAdd" v-model="labMode" noun="room schedule" unit="rooms" />
       <div class="actions tight">
         <button @click="labInput?.click()"><Icon name="upload" :size="16" /> {{ state.labs.length ? 'Choose another file' : 'Choose the room schedule' }}</button>
         <input ref="labInput" type="file" hidden accept=".xlsx,.xls" @change="handleLab($event.target.files[0])" />
@@ -226,6 +285,10 @@ function onDrop(e) { handleFile(e.dataTransfer.files[0]); }
           <div><b>{{ labNames.size }}</b><span>Rooms</span></div>
           <div><b>{{ state.labs.length }}</b><span>Class times</span></div>
         </div>
+        <p v-if="labInfo" class="notice merge-note" role="status">
+          <Icon name="info" :size="16" />
+          Added to the saved rooms: {{ labInfo.added.length }} new, {{ labInfo.updated.length }} updated, {{ labInfo.kept.length }} kept as they were.
+        </p>
         <p v-if="roomsMissing.length" class="warn small">
           <Icon name="alert" :size="14" /> Not in the room file: {{ roomsMissing.join(', ') }}. Their class times will be unknown.
         </p>

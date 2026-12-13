@@ -10,7 +10,7 @@ import { coverParts, requestBlocks, setReliever, needIntervals, roomOf, dutyBloc
 import { sfx } from './lib/sfx.js';
 
 function blankRequest() {
-  return { who: '', date: '', room: '', start: 9 * 60, end: 14 * 60, onlyClass: false, all: false, unavailable: [], avoid: [] };
+  return { who: '', date: '', room: '', start: 9 * 60, end: 14 * 60, onlyClass: false, blocks: null, picked: null, unavailable: [], avoid: [] };
 }
 
 export const state = reactive({
@@ -196,14 +196,16 @@ export function setDate(iso) {
   const sa = mySa(state.req.who);
   const day = dayOfDate(iso);
   if (sa && day) Object.assign(state.req, defaultWindow(sa, day));
+  state.req.picked = null; // the chosen blocks belong to the old day
   state.result = null;
 }
 
 /** Everything about the request that can be wrong, in plain words. Empty when it is fine. */
-export function requestProblem(req = state.req, all = false) {
+/** blocks: a list of blocks to cover together (then the room and the times are not needed), or nothing for one room and time. */
+export function requestProblem(req = state.req, blocks = null) {
   if (!req.who) return 'Choose who needs a reliever.';
   if (!dayOfDate(req.date)) return 'Choose a date from Monday to Saturday.';
-  if (all) return allBlocks(req).length ? '' : 'This person has no duty on that day.';
+  if (Array.isArray(blocks)) return blocks.length ? '' : 'Choose at least one block.';
   if (!String(req.room || '').trim()) return 'Choose the room.';
   if (req.end <= req.start) return 'The end time must be later than the start time.';
   return '';
@@ -212,7 +214,7 @@ export function requestProblem(req = state.req, all = false) {
 /** Class times of a room on a day (what the laboratory schedule says), for display. */
 export const roomClasses = (room, day) => state.labs.filter((l) => l.lab === room && l.day === day);
 
-/** The blocks a "Cover all duty" press covers: the person's own duty and permanent rooms that day. */
+/** Every block of the person that day (own duty and permanent rooms): what "Cover all duty" covers. */
 export function allBlocks(req = state.req) {
   return requestBlocks(state.model, state.permanent, req.who, dayOfDate(req.date));
 }
@@ -220,7 +222,7 @@ export function allBlocks(req = state.req) {
 function compute() {
   const r = state.req;
   const day = dayOfDate(r.date);
-  const blocks = r.all ? allBlocks(r) : [{ room: String(r.room).trim(), start: r.start, end: r.end }];
+  const blocks = r.blocks?.length ? r.blocks : [{ room: String(r.room).trim(), start: r.start, end: r.end }];
   const parts = blocks.map((b) => ({
     ...b, need: needIntervals({ labs: state.labs, room: b.room, day, start: b.start, end: b.end, onlyWhenClass: r.onlyClass }),
   }));
@@ -234,9 +236,9 @@ const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(pre
 const FIND_MS = 1500; // long enough to see the timetable being scanned, short enough never to feel slow
 
 /** Find the relievers. The answer is ready at once; the short scan animation is for the person, not the computer. */
-export async function runRequest(all = false) {
-  if (requestProblem(state.req, all) || state.finding) return;
-  state.req.all = all;
+export async function runRequest(blocks = null) {
+  if (requestProblem(state.req, blocks) || state.finding) return;
+  state.req.blocks = blocks?.length ? blocks.map(({ start, end, room, kind }) => ({ start, end, room, kind })) : null;
   state.finding = true;
   try {
     // a student assistant spends one try, counted in the database; admins and supervisors are not limited

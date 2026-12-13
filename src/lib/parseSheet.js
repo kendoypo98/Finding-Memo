@@ -151,6 +151,23 @@ export function isNear(rgb, target, tolerance = 60) {
  *            | M . T . W . TH . F . Sat <- day row, 2 columns per day (1st name, 2nd name)
  *   07:00-07:30 | ...                   <- half-hour rows
  */
+/**
+ * Finds the day header of a block: the column where Monday starts (2 columns per day). Normally it holds "M".
+ * Some sheets forget the "M": Tuesday and Wednesday are there and the two columns before Tuesday are empty,
+ * so Monday is taken from there (mondayBlank = true). Returns { c0, mondayBlank } or null.
+ */
+export function findDayHeader(row) {
+  const short = (v) => String(v ?? '').trim().length <= 3;
+  for (let c = 0; c < row.length - 2; c++) {
+    if (normalizeDay(row[c]) === 'MON' && short(row[c]) && normalizeDay(row[c + 2]) === 'TUE') return { c0: c, mondayBlank: false };
+  }
+  for (let c = 2; c < row.length - 2; c++) {
+    if (normalizeDay(row[c]) === 'TUE' && short(row[c]) && normalizeDay(row[c + 2]) === 'WED'
+      && !String(row[c - 2] ?? '').trim() && !String(row[c - 1] ?? '').trim()) return { c0: c - 2, mondayBlank: true };
+  }
+  return null;
+}
+
 function parseColorBlocks(XLSX, ws, firstIsRight) {
   const rows = sheetRows(XLSX, ws);
   const merges = ws['!merges'] || [];
@@ -172,10 +189,8 @@ function parseColorBlocks(XLSX, ws, firstIsRight) {
   const sas = new Map();
   let blocks = 0;
   rows.forEach((row, dr) => {
-    let c0 = -1;
-    for (let c = 0; c < row.length - 2; c++) {
-      if (normalizeDay(row[c]) === 'MON' && String(row[c]).trim().length <= 3 && normalizeDay(row[c + 2]) === 'TUE') { c0 = c; break; }
-    }
+    const head = findDayHeader(row);
+    const c0 = head ? head.c0 : -1;
     if (c0 < 0 || dr < 1) return;
     const names = String(rows[dr - 1][c0] ?? '').split('/').map((s) => s.trim().replace(/\s+/g, ' ')).filter(Boolean);
     if (!names.length) return;
@@ -185,6 +200,7 @@ function parseColorBlocks(XLSX, ws, firstIsRight) {
       const d = String(row[c]).trim() ? normalizeDay(row[c]) : null;
       if (d && !(d in days)) days[d] = c;
     }
+    if (head.mondayBlank) days.MON = c0; // the "M" was left out of the sheet, but its columns are there
     const first = dr + 1;
     let last = first - 1;
     while (last + 1 < rows.length && typeof rows[last + 1][0] === 'number' && typeof rows[last + 1][1] === 'number') last++;

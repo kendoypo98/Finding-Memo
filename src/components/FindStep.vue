@@ -34,17 +34,31 @@ function pick(s) { chooseWho(s.name); query.value = ''; searching.value = false;
 // ----- the form -----
 // what this person could need relief for on that day: their own duty, and the rooms they cover as a PERMANENT reliever
 const blocks = computed(() => (sa.value && day.value ? requestBlocks(state.model, state.permanent, sa.value.name, day.value) : []));
-const coverProblem = computed(() => requestProblem(state.req, true));
+const coverProblem = computed(() => requestProblem(state.req, blocks.value));
+// Several blocks can be chosen: tap each one. Until something is tapped, the block that matches the times below counts as chosen.
+const implicit = computed(() => blocks.value.filter((b) => state.req.start === b.start && state.req.end === b.end && (!b.room || state.req.room.trim() === b.room)).slice(0, 1));
+const pickedKeys = computed(() => state.req.picked ?? implicit.value.map(keyOf));
+const pickedBlocks = computed(() => blocks.value.filter((b) => pickedKeys.value.includes(keyOf(b))));
+const multi = computed(() => pickedBlocks.value.length > 1);
+function toggle(b) {
+  const k = keyOf(b);
+  const cur = [...pickedKeys.value];
+  const next = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k];
+  state.req.picked = next;
+  if (next.length === 1) pickBlock(blocks.value.find((x) => keyOf(x) === next[0])); // one block: the times and room below follow it
+}
 const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const toMin = (v) => { const [h, m] = String(v).split(':').map(Number); return Number.isFinite(h) ? h * 60 + (m || 0) : 0; };
-const onBlock = (b) => state.req.start === b.start && state.req.end === b.end && (!b.room || state.req.room.trim() === b.room);
+const keyOf = (b) => `${b.kind}|${b.room}|${b.start}|${b.end}`;
 function pickBlock(b) { state.req.start = b.start; state.req.end = b.end; if (b.room) state.req.room = b.room; }
 
 const roomOptions = computed(() => rooms.value.map((r) => ({ value: r, label: r })));
 const rooms = computed(() => [...new Set(state.labs.map((l) => l.lab))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })));
 const classes = computed(() => (day.value ? roomClasses(state.req.room.trim(), day.value) : []));
 const roomKnown = computed(() => state.labs.some((l) => l.lab === state.req.room.trim()));
-const problem = computed(() => requestProblem());
+const problem = computed(() => (multi.value ? requestProblem(state.req, pickedBlocks.value)
+  : state.req.picked && !state.req.picked.length ? 'Choose at least one block, or type the hours.' : requestProblem()));
+const run = () => runRequest(multi.value ? pickedBlocks.value : null);
 </script>
 
 <template>
@@ -99,26 +113,34 @@ const problem = computed(() => requestProblem());
       <!-- 3. hours -->
       <div class="fr-block">
         <span class="fr-label">Hours that need a reliever</span>
+        <p v-if="blocks.length > 1" class="muted small fr-hint">Tap one block, or several, then press Find relievers.</p>
         <div v-if="blocks.length" class="fr-chips">
-          <button v-for="b in blocks" :key="b.kind + b.start + b.room" type="button" class="fr-chip" :class="{ on: onBlock(b), perm: b.kind === 'permanent' }" :aria-pressed="onBlock(b)"
-            @click="pickBlock(b)">
+          <button v-for="b in blocks" :key="b.kind + b.start + b.room" type="button" class="fr-chip" :class="{ on: pickedKeys.includes(keyOf(b)), perm: b.kind === 'permanent' }" :aria-pressed="pickedKeys.includes(keyOf(b))"
+            @click="toggle(b)">
             <small>{{ b.kind === 'permanent' ? 'Permanent' : 'Duty' }}<template v-if="b.room"> · Room {{ b.room }}</template></small>{{ fmtRange(b.start, b.end, use24) }}
           </button>
         </div>
-        <button v-if="blocks.length > 1" type="button" class="fr-cover" :disabled="!sa || !!coverProblem || tries === 0" @click="runRequest(true)">
+        <button v-if="blocks.length > 1" type="button" class="fr-cover" :disabled="!sa || !!coverProblem || tries === 0" @click="runRequest(blocks)">
           <Icon name="sparkles" :size="18" />
           <span><b>Cover all duty</b><small>One click: find relievers for all {{ blocks.length }} blocks above, no need to set the times</small></span>
         </button>
         <p v-else-if="day" class="muted small">{{ niceName(sa.name) }} has no duty on {{ DAY_NAMES[day] }}. You can still type the hours.</p>
-        <div class="fr-times">
+        <div v-if="!multi" class="fr-times">
           <label>From <input type="time" class="fr-input" :value="hhmm(state.req.start)" @change="state.req.start = toMin($event.target.value)" /></label>
           <label>To <input type="time" class="fr-input" :value="hhmm(state.req.end)" @change="state.req.end = toMin($event.target.value)" /></label>
         </div>
-        <p v-if="state.req.end <= state.req.start" class="warn small">The end time must be later than the start time.</p>
+        <p v-if="!multi && state.req.end <= state.req.start" class="warn small">The end time must be later than the start time.</p>
       </div>
 
-      <!-- 4. room -->
-      <div class="fr-block">
+      <!-- 4. room (several blocks bring their own rooms and times) -->
+      <div v-if="multi" class="fr-block">
+        <p class="notice" role="status"><Icon name="check" :size="16" /> {{ pickedBlocks.length }} blocks are chosen. Each one is covered for its own room and time.</p>
+        <label class="fr-switch">
+          <input v-model="state.req.onlyClass" type="checkbox" />
+          <span>Only while each room has a class <small class="muted">(otherwise the whole time of every block is covered)</small></span>
+        </label>
+      </div>
+      <div v-else class="fr-block">
         <label class="fr-label" for="fr-room">Room</label>
         <Combobox id="fr-room" v-model="state.req.room" :options="roomOptions" free placeholder="e.g. 2309" aria-label="Room" empty-text="Not in the room schedule" />
         <p v-if="state.req.room.trim() && day && classes.length" class="muted small">
@@ -138,8 +160,8 @@ const problem = computed(() => requestProblem());
 
     <p v-if="sa && problem" class="notice err" role="alert"><Icon name="alert" :size="16" /> {{ problem }}</p>
     <div class="actions fr-actions">
-      <button class="primary lg wide" :disabled="!sa || !!problem || tries === 0" @click="runRequest(false)">
-        <Icon name="sparkles" :size="18" /> Find relievers
+      <button class="primary lg wide" :disabled="!sa || !!problem || tries === 0" @click="run">
+        <Icon name="sparkles" :size="18" /> {{ multi ? `Find relievers for ${pickedBlocks.length} blocks` : 'Find relievers' }}
       </button>
     </div>
   </section>

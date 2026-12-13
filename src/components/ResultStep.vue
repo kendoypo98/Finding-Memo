@@ -5,7 +5,7 @@ import Icon from './Icon.vue';
 import ReliefPart from './ReliefPart.vue';
 import { DAY_NAMES, fmtRange, niceName } from '../lib/schedule.js';
 import { buildMessage, formatDate } from '../lib/message.js';
-import { state, tryAnother, resetFlow } from '../store.js';
+import { state, tryAnother, resetFlow, allBlocks } from '../store.js';
 import { burst } from '../lib/confetti.js';
 import { sfx } from '../lib/sfx.js';
 
@@ -13,7 +13,8 @@ const req = computed(() => state.req);
 const res = computed(() => state.result);
 const use24 = computed(() => state.prefs.use24);
 const parts = computed(() => res.value?.parts || []);
-const multi = computed(() => !!req.value.all);
+const multi = computed(() => parts.value.length > 1 || !!req.value.blocks?.length);
+const allDuty = computed(() => !req.value.blocks || req.value.blocks.length === allBlocks().length);
 const allNone = computed(() => parts.value.length > 0 && parts.value.every((p) => p.none));
 const roomsText = (gaps) => [...new Set(gaps.map((g) => g.room))].join(', ');
 
@@ -52,7 +53,7 @@ const anyAssigned = computed(() => parts.value.some((p) => p.segments.some((s) =
       <div>
         <h2>Relievers for {{ niceName(req.who) }}</h2>
         <p v-if="multi" class="muted">
-          All duty · {{ DAY_NAMES[res.day] }}, {{ formatDate(req.date) }} · {{ parts.length }} {{ parts.length === 1 ? 'block' : 'blocks' }}
+          {{ allDuty ? 'All duty' : 'Selected blocks' }} · {{ DAY_NAMES[res.day] }}, {{ formatDate(req.date) }} · {{ parts.length }} {{ parts.length === 1 ? 'block' : 'blocks' }}
           <template v-if="req.onlyClass"> · only while the rooms have a class</template>
         </p>
         <p v-else class="muted">
@@ -68,7 +69,7 @@ const anyAssigned = computed(() => parts.value.some((p) => p.segments.some((s) =
 
     <template v-else>
       <template v-if="multi">
-        <p v-if="res.complete" class="notice fr-ok" role="status"><Icon name="check" :size="16" /> All duty is covered.</p>
+        <p v-if="res.complete" class="notice fr-ok" role="status"><Icon name="check" :size="16" /> {{ allDuty ? 'All duty' : 'Every selected block' }} is covered.</p>
         <p v-else class="notice err" role="status">
           <Icon name="alert" :size="16" /> No available S.A for some of the time in room {{ roomsText(res.gaps) }}.
         </p>
